@@ -7,7 +7,7 @@
 
 | 编号 | 标题 | 状态 |
 |---|---|---|
-| [0001](0001-lan-direct-only.md) | v1 只做直连，网络由用户解决 | 已接受 |
+| [0001](0001-lan-direct-only.md) | v1 只做直连，网络由用户解决 | 已被 0016 取代 |
 | [0002](0002-tls-pinning-over-noise.md) | 使用 TLS + 证书指纹固定，不用 Noise | 已接受 |
 | [0003](0003-always-encrypt.md) | 加密始终开启，不提供关闭选项 | 已接受 |
 | [0004](0004-android-only.md) | v1 只做 Android（Kotlin + Compose） | 已接受 |
@@ -21,3 +21,6 @@
 | [0012](0012-v1-release.md) | v1 的发布方式：GitHub Releases + CI 签名，App 和插件共用版本号，不开 R8 | 已接受 |
 | [0013](0013-project-directory-operations.md) | 手机创建／导入项目的目录操作 | 已接受 |
 | [0014](0014-image-attachments.md) | 图片附件：读模型能否看图，按引用读会话里的图片 | 已接受 |
+| [0015](0015-rename-to-kite.md) | 项目改名为 Kite，仓库原地改名 | 已接受 |
+| [0016](0016-relay-transport.md) | 增加自建中继：只转发密文，证书固定不变 | 已接受 |
+| [0017](0017-standalone-host-multi-agent.md) | 独立常驻程序 host，通过适配器支持 Antigravity、Claude Code | 已接受 |

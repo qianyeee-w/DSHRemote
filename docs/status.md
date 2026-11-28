@@ -2,7 +2,7 @@
 
 > 给新加入的 agent：读完根目录的 `AGENTS.md` 后读这一份。它记录项目做到了哪里、我们怎么协作，以及开发中踩过的坑。每完成一个阶段或做出重要决定，都要更新这份文件。
 
-最后更新：2026-11-23（rc.2 走查的问题修进 rc.3；新版界面第一批 A1–A7 和第二批 B1–B6 全部完成，第三批 C1 完成，下一项 C2（图片附件）；M3 进行中：T1–T5 完成，`v0.1.0-rc.1` 已发布；新增开发优先级建议）
+最后更新：2026-11-28（确定下一阶段：改名 Kite、中继、多 agent，ADR 0015–0017；rc.2 走查的问题修进 rc.3；新版界面第一批 A1–A7 和第二批 B1–B6 全部完成，第三批 C1 完成，下一项 C2（图片附件）；M3 进行中：T1–T5 完成，`v0.1.0-rc.1` 已发布；新增开发优先级建议）
 
 ## 1. 进度
 
@@ -40,6 +40,12 @@
 **输入框下面一行的收起动画（2026-11-15）**：用户真机走查发现，收起键盘时输入框先落到底，再被模型、审批方式这一行顶上去。原因是这一行在键盘弹出时被移出布局，要等键盘完全收起才重新长出来。现在这一行常驻在布局里，键盘弹出时藏在键盘后面（`ui/common/KeyboardPanel.kt` 的 `TuckUnderKeyboard`：只占键盘没盖住的那一截，至少 8dp），输入框底边离屏幕底部始终是 max(整行, 键盘 + 8dp)，随键盘连续变化。会话页和首页新任务都用它。`tuckedHeight` 有 JVM 测试，没在真机上看过。
 
 **rc.2 走查和 rc.3（2026-11-23）**：用户用 rc.2 走查，报了四个问题。其中三个（首页摘要里的 Markdown、选项面板固定高度、长命令挤掉审批按钮）在 rc.2 之后已经修好（上面两段），只是没进 rc.2。第四个是新的：长按发送键看用量改成**按住浮出气泡、松手消失**（设计规格 7.11，是 6.10「原地展开」的例外）。实现在 `ui/chat/ChatComposer.kt` 的 `SendKey`（自己处理按下、按住、松开，不用 `combinedClickable`，因为它没有松手的回调）和 `ui/chat/UsageViews.kt` 的 `UsageBubble`（不抢焦点的 `Popup`，位置由 `usageBubblePosition` 算，有 JVM 测试）。读屏用户的「长按」操作打开气泡，5 秒后收起。App `test`、`lint ktlintCheck`、`assembleDebug` 本地通过；改写的两个界面测试在 `androidTest`，这次没有接手机，没有跑。四个问题一起在 rc.3 上验收，**插件也要换成 rc.3**，否则首页摘要仍带 Markdown。
+
+**下一阶段：改名 Kite、中继、多 agent（2026-11-28 确定）**：用户确认 ADR [0015](decisions/0015-rename-to-kite.md)（原仓库改名为 Kite，applicationId 改为 `io.github.qianyeeew.kite`）、[0016](decisions/0016-relay-transport.md)（自建中继，只转发密文；**现阶段只做中继，IPv6 直连和打洞只预留设计**）、[0017](decisions/0017-standalone-host-multi-agent.md)（抽出 `packages/core`，DSH 仍是插件，新增独立程序 `host/` 用通用 ACP 适配器接 Antigravity 和 Claude Code）。只自用，不开源。顺序：
+
+1. 先用旧名发布 `v0.1.0`，收尾 M3；
+2. 改名 + 抽出 `packages/core` + 一次改好 `protocol.md`（中继地址、`hostId`、`agents`、`capabilities`），纯重构，测试全过；
+3. 之后两条线同时开发，各用一个 worktree：线 A 中继（`relay/` 服务端可以在第 2 步期间先动工，再做电脑端隧道和 App 的连接地址列表）；线 B 多 agent（先实测 `agy acp` 和 Claude Code ACP 适配器的能力，再写 host 和 ACP 适配器）。
 
 **开发优先级**：M3 之后各项功能的排序见 [`roadmap.md`](roadmap.md) 开头的「开发优先级」。这份排序是 2026-11-12 的建议稿，**用户确认前不按它开工**。
 

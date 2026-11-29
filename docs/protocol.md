@@ -1,19 +1,40 @@
-# App ↔ 插件 接口约定（协议 v1，草案）
+# App ↔ 电脑端 接口约定（协议 v1，草案）
 
-本文件是 App 和插件之间接口的**单一事实来源**。接口有任何变化，先改这里，再改两端代码。
+本文件是 App 和电脑端之间接口的**单一事实来源**。接口有任何变化，先改这里，再改两端代码。
+
+**电脑端**指 App 连接的那一端，有两种实现，共用 `packages/core`，对 App 提供同一套接口（ADR 0017）：
+
+- **DSH 插件**（`plugin/`）：装在 DSH 里，操作 DSH 的会话。
+- **host**（`host/`）：独立的常驻程序，通过适配器操作 Claude Code、Antigravity 等 agent。
+
+下文写「插件」的地方是 DSH 插件自己的行为（大多和 DSH 的接口有关）；写「电脑端」的是两者共同的行为。
+
+> **待实现**：标「待实现」的部分（多个 agent、中继，ADR 0016、0017）已经定下，各端按它开发，现有的 DSH 插件和 App 还没有实现。实现后去掉这个标记。
 
 > 状态：M1 已按本文实现（外观层，见 [DSH 会话接口调研](research/dsh-session-api.md) 和 [ADR 0007](decisions/0007-plugin-facade-api.md)），插件的契约测试和端到端测试覆盖了本文的接口。在 Windows 官方 Desktop 上的实机验证见 M1 计划的 T10。
 
 ## 1. 传输
 
 - 插件在局域网端口（默认 `3190`）上**只提供 TLS**（HTTPS / WSS），不提供明文 HTTP。
-- 证书：插件首次运行时生成 ECDSA P-256 密钥和自签名证书，保存为 `<DSH_HOME>/kite/tls-key.pem` 和 `tls-cert.pem`。
+- 证书：电脑端首次运行时生成 ECDSA P-256 密钥和自签名证书，保存为数据目录下的 `tls-key.pem` 和 `tls-cert.pem`（DSH 插件的数据目录是 `<DSH_HOME>/kite/`）。
   - 证书有效期 10 年，到期前 30 天内自动用**同一把私钥**重新签发；证书损坏或与私钥不匹配时也会重新签发。这几种情况下指纹都不变。
   - TLS 版本：只接受 TLS 1.2 及以上。
 - **指纹**：证书公钥（SubjectPublicKeyInfo，DER 编码）的 SHA-256，用 base64url 编码，不加填充。
   - 固定的是公钥而不是整张证书，所以证书到期后用同一个密钥重新签发，指纹不变，手机不需要重新配对。
   - 只有重新生成密钥时指纹才会变，这时所有手机都要重新配对。
 - App 不使用系统的证书信任链，**只校验指纹**。App 也不比对主机名：用户可能用 IP、主机名或 Tailscale 地址连接，同一台电脑的地址还会变化。App 的主机名校验（HostnameVerifier）改为**再比对一次指纹**，不能写成全部放行，见 `security.md`「App 端的证书校验」。
+
+### 1.1 经中继连接（待实现，ADR 0016）
+
+离开局域网时，App 可以通过用户自己部署的中继连接电脑端。中继只转发字节，**TLS 仍然在 App 和电脑端之间直接完成**。
+
+- 电脑端主动连到中继，登记一个 `relayId`（ADR 0016 中叫 `hostId`）。App 里的 `hostId` 是手机自己给每台已配对电脑起的编号，和 `relayId` 无关。
+- App 用 TLS 连接 `<relayId>.<中继域名>:<端口>`（端口默认 443），SNI 就是这个主机名。中继按 SNI 找到电脑端，之后原样转发。
+- 证书指纹、设备 token、所有 `/v1/*` 接口和实时流都和局域网完全一样：指纹不对照样拒绝连接，中继看不到内容，也冒充不了电脑。App 仍然不比对主机名，只校验指纹。
+- `relayId`：26 个字符，字符集 `a-z2-7`（128 位随机数的小写 base32，不带填充），可以直接作为一级域名。电脑端第一次启用中继时生成，保存在数据目录里，之后不变；用户在配对页上重置时才会变。它以明文出现在 TLS 握手和 DNS 查询中，**不是机密**：知道它只能连到电脑端的 TLS 端口，做不了任何需要认证的事。
+- App 从 `GET /v1/addresses` 得到中继地址（第 4 节「连接地址」）。**配对二维码不变**：配对只能在局域网进行，配对完成时 App 一定能在局域网读这个接口。
+- **配对只在局域网提供**：经中继调用 `POST /v1/pair` 返回 `403 PAIRING_LAN_ONLY`。连接是否来自中继由电脑端自己判断，不依赖中继给出的信息。直接连到局域网端口的都算局域网连接，包括经 Tailscale、VPN 连过来的。
+- 选路：App 同时尝试局域网和中继，用先连上的那条；走中继时定期再试局域网，能连上就切过去。两条路校验同一个指纹。
 
 ## 2. 配对
 
@@ -64,6 +85,7 @@ App 先连接服务器取得证书，计算出指纹，用**大号字体显示�
 - App 把 token 和指纹保存在 Android Keystore 加密的存储里。
 - 字段要求：`code` 为字符串；`deviceName` 1–64 个字符，不能包含控制字符；`platform` 为小写字母开头的 `[a-z0-9-]`，最长 16 个字符（目前只有 `android`）；`appVersion` 为 `[0-9A-Za-z.+-]`，最长 32 个字符。请求体最大 4 KB，`Content-Type` 必须是 `application/json`。
 - 错误：配对码错误、已过期或不存在时返回 `400 PAIRING_CODE_INVALID`（不区分这几种情况）；锁定期间返回 `429 PAIRING_LOCKED`，并带上 `Retry-After`（秒）；已配对设备达到上限（20 台）时返回 `409 PAIRING_DEVICE_LIMIT`。
+- 经中继请求时返回 `403 PAIRING_LAN_ONLY`（1.1，待实现）：不检查配对码，不计入输错次数。
 
 ### 2.5 本机配对页
 
@@ -80,20 +102,21 @@ App 先连接服务器取得证书，计算出指纹，用**大号字体显示�
 
 ## 4. 接口总览
 
-插件对 App 提供**外观层**接口（ADR 0007）。App 只依赖本节定义的接口，**不直接接触 DSH 的协议和数据格式**。
+电脑端对 App 提供**外观层**接口（ADR 0007、0017）。App 只依赖本节定义的接口，**不直接接触 DSH 或任何 agent 的协议和数据格式**，ACP 等 agent 的原生协议也不会透传给 App。
 
 | 方法 | 路径 | 认证 | 说明 |
 |---|---|---|---|
-| GET | `/v1/info` | 无需认证 | `{ protocol: 1, pluginVersion, dsh: { baseline, version, compatible } }`，用于显示在线状态和检查版本。插件读不到 DSH 版本时，`version` 和 `compatible` 为 `null`。响应带标准的 HTTP `Date` 头，App 用它估算电脑和手机的时钟差（会话的 `updatedAt` 等时间来自电脑的时钟） |
+| GET | `/v1/info` | 无需认证 | `{ protocol: 1, pluginVersion, dsh: { baseline, version, compatible }, agents }`，用于显示在线状态和检查版本。`pluginVersion` 是电脑端程序（DSH 插件或 host）的版本。插件读不到 DSH 版本时，`version` 和 `compatible` 为 `null`；host 没有 `dsh`。`agents` 待实现，见下方「多个 agent」。响应带标准的 HTTP `Date` 头，App 用它估算电脑和手机的时钟差（会话的 `updatedAt` 等时间来自电脑的时钟） |
 | POST | `/v1/pair` | 无需认证 | 见 2.4 |
 | GET | `/v1/me` | 需要 | 当前设备的信息：`{ deviceId, name, platform, createdAt }` |
 | DELETE | `/v1/me` | 需要 | 设备自行取消配对，成功返回 `204`，之后 token 立即失效 |
+| GET | `/v1/addresses` | 需要 | 待实现。除局域网外还能通过哪些地址连接这台电脑：`{ addresses: [...] }`，见下方「连接地址」 |
 | GET | `/v1/workspaces` | 需要 | 工作区列表：`{ workspaces: [{ workspaceId, title, path }] }` |
 | GET | `/v1/directories?path=<绝对路径>` | 需要 | 浏览电脑的一级目录，省略 path 时为用户主目录；见下方「创建／导入项目」 |
 | POST | `/v1/directories` | 需要 | 在已有父目录下创建一个子目录：`{ path, name }` → `{ path }` |
 | POST | `/v1/workspaces` | 需要 | 登记已有目录：`{ path }` → `{ workspace: { workspaceId, title, path }, created }`；重复登记返回已有工作区 |
 | GET | `/v1/sessions` | 需要 | 会话列表：`{ sessions: [...] }`，每项的结构见 5.1。已归档的会话不出现（和 Desktop 一致） |
-| POST | `/v1/sessions` | 需要 | 新建会话 `{ workspaceId? }`，返回 `{ sessionId }` |
+| POST | `/v1/sessions` | 需要 | 新建会话 `{ workspaceId?, agent? }`，返回 `{ sessionId }`。`agent` 待实现，见下方「多个 agent」 |
 | GET | `/v1/sessions/{id}/messages?before=<cursor>&limit=<n>` | 需要 | 历史消息分页，从最新的消息向前翻，返回 `{ messages, hasMore, cursor, turns }`，消息结构见 5.2，轮次见 5.4。见下方「历史分页」 |
 | GET | `/v1/sessions/{id}/usage` | 需要 | 用量与上下文：`{ context, total }`，见下方「用量」 |
 | GET | `/v1/sessions/{id}/plan` | 需要 | 计划：`{ goal, steps }`，见下方「计划」 |
@@ -101,14 +124,75 @@ App 先连接服务器取得证书，计算出指纹，用**大号字体显示�
 | GET | `/v1/sessions/{id}/images/{imageId}` | 需要 | 这个会话的消息里的一张图片，返回图片本身。见下方「图片」 |
 | POST | `/v1/sessions/{id}/fork` | 需要 | 从某一轮之前另开一个对话：`{ requestId, beforeTurn }` → `{ sessionId, workspaceAttached }`，见下方「另开对话」 |
 | POST | `/v1/sessions/{id}/cancel` | 需要 | 停止当前任务，不需要请求体，返回 `{ accepted: true }`。会话空闲时也返回成功 |
-| GET | `/v1/models` | 需要 | 可选的模型列表：`{ default: { provider, model } \| null, models: [{ provider, providerName, model, name, description?, images? }], imageInput? }`。`images`、`imageInput` 见下方「图片」 |
+| GET | `/v1/models` | 需要 | 可选的模型列表：`{ default: { provider, model } \| null, models: [{ provider, providerName, model, name, description?, images? }], imageInput? }`。`images`、`imageInput` 见下方「图片」。待实现：`?agent=<id>`，见下方「多个 agent」 |
 | POST | `/v1/sessions/{id}/model` | 需要 | 切换模型 `{ provider, model }`（取值来自 `/v1/models`），返回 `{ model: { provider, model } }`。模型不可用时 `400` |
-| GET | `/v1/permission-presets` | 需要 | 权限模式列表：`{ default: string \| null, presets: [{ id, name }] }`，例如 `read-only`、`workspace-write`、`danger-full-access` |
+| GET | `/v1/permission-presets` | 需要 | 权限模式列表：`{ default: string \| null, presets: [{ id, name }] }`，例如 `read-only`、`workspace-write`、`danger-full-access`。待实现：`?agent=<id>`，见下方「多个 agent」 |
 | POST | `/v1/sessions/{id}/permission-preset` | 需要 | 切换权限模式 `{ preset }`（取值来自 `/v1/permission-presets`），返回 `{ permissionPreset }`。不在列表中的值 `400` |
 | POST | `/v1/attention/{attentionId}/answer` | 需要 | 处理审批或回答提问，见 5.3，返回 `{ attentionId }` |
 | GET | `/v1/stream` | 需要 | WebSocket，所有实时数据都走这一条连接，见第 6 节 |
 
 设备的列表和撤销**只在本机配对页上提供**，不开放给局域网访问。
+
+**多个 agent**（待实现，ADR 0017，协议 v1 的兼容扩展）
+
+一个电脑端可以接多个 agent（例如 host 同时接 Claude Code 和 Antigravity）。`/v1/info` 增加 `agents`：
+
+```json
+{
+  "protocol": 1, "pluginVersion": "0.2.0",
+  "agents": [
+    { "id": "claude-code", "name": "Claude Code", "version": "2.1.332", "compatible": true,
+      "capabilities": { "workspaces": true, "directories": true, "fork": true, "plan": false, "usage": true,
+                        "steer": true, "models": true, "permissionPresets": true, "images": true } }
+  ]
+}
+```
+
+- `id`：小写字母开头的 `[a-z0-9-]`，最长 32 个字符，在同一个电脑端里唯一，而且不会变（App 可以保存它）。DSH 插件的是 `dsh`。`name` 只用于显示。
+- `version`、`compatible`：这个 agent 的版本，以及是否在电脑端支持的范围内，含义同 `dsh`；读不到时为 `null`。
+- 至少有一项。第一项是**默认 agent**。
+- DSH 插件继续返回原来的 `dsh` 字段。
+
+`capabilities` 说明这个 agent 有没有某项功能。App 只显示有的功能：**没有的功能不显示入口，也不报错**。
+
+| 能力 | 对应的接口和功能 |
+|---|---|
+| `workspaces` | `GET`、`POST /v1/workspaces`，新建会话时的 `workspaceId` |
+| `directories` | `GET`、`POST /v1/directories`（创建／导入项目）。为 `true` 时 `workspaces` 也一定为 `true`：导入的最后一步是登记工作区 |
+| `fork` | `POST /v1/sessions/{id}/fork` |
+| `plan` | `GET /v1/sessions/{id}/plan`、`plan.updated` |
+| `usage` | `GET /v1/sessions/{id}/usage` |
+| `steer` | 发消息时的 `mode: "steer"` |
+| `models` | `GET /v1/models`、`POST /v1/sessions/{id}/model` |
+| `permissionPresets` | `GET /v1/permission-presets`、`POST /v1/sessions/{id}/permission-preset` |
+| `images` | 发消息时的 `images`（相当于这个 agent 的 `imageInput`）。当前模型能不能看图仍看 `/v1/models` 每一项的 `images` |
+
+- 每一项为 `true` 或 `false`。缺少的项按 `false` 处理，App 不认识的项忽略。以后新增功能就是多一项能力。
+- 不在表里的接口**每个 agent 都必须提供**：会话列表、新建会话、历史消息、发消息（`queue`）、读图片、停止、处理审批和提问、实时流。
+- 本来就可以缺少的字段（`lastReply`、轮次的 `usage`、模型的 `images` 等）不进能力表，仍然是「拿不到就省略」。
+- 调用了 agent 没有的功能时返回 `501 NOT_SUPPORTED`。
+- **旧电脑端**（没有 `agents` 字段）：App 当它只有一个 agent `{ id: "dsh", name: "DeepSeek Harness" }`，`version`、`compatible` 取 `dsh` 字段，能力全部为 `true`，只有 `images` 仍按 `/v1/models` 的 `imageInput` 判断。
+
+会话和 agent：
+
+- 每个会话属于一个 agent（会话摘要的 `agent`，见 5.1），建好之后不会变。
+- `POST /v1/sessions` 的 `agent`：用哪个 agent 新建会话，取值是 `agents` 中的 `id`。省略时用默认 agent，所以只认识一个 agent 的旧 App 照常可用。不认识的 `id` 返回 `400 BAD_REQUEST`。
+- `GET /v1/models?agent=<id>`、`GET /v1/permission-presets?agent=<id>`：这个 agent 的列表，各个 agent 的模型和权限模式互不相同。省略 `agent` 时返回默认 agent 的列表。不认识的 `id` 返回 `400 BAD_REQUEST`，agent 没有这项能力时返回 `501 NOT_SUPPORTED`。切换模型和权限模式时，取值必须来自**会话所属 agent** 的列表。
+- 某个 agent 暂时不可用（例如程序没装、启动失败）时，涉及它的请求返回 `503 AGENT_UNAVAILABLE`；其他 agent 不受影响，实时流也不断开。DSH 插件仍然使用 `DSH_UNAVAILABLE`、`DSH_ERROR`、`DSH_INCOMPATIBLE`，App 把它们和对应的 `AGENT_*` 同样处理。
+
+**连接地址**（待实现，ADR 0016）
+
+`GET /v1/addresses` 返回除局域网外还能通过哪些地址连接这台电脑：
+
+```json
+{ "addresses": [{ "kind": "relay", "host": "k7m2q3xpa3b4c5d6e7f2g3h4i5.relay.example.com", "port": 443 }] }
+```
+
+- `kind`：目前只有 `relay`（1.1）。以后可能增加其他类型（例如 IPv6 直连），App 不认识的 `kind` 忽略。
+- `relay`：`host` 为 `<relayId>.<中继域名>`，`port` 为 1–65535。电脑端没有配置中继时 `addresses` 是空数组。
+- 局域网地址不在这里，App 用配对时的地址（用户可以在 App 里修改）。
+- 局域网和中继都可以调用。App 在配对完成后、每次连上电脑端时读取，用结果**整体替换**这台电脑已保存的非局域网地址；读取失败时保留原来的。电脑端换了中继或重置了 `relayId` 时，经中继就连不上了，App 下次在局域网连上时拿到新地址。
+- 旧电脑端返回 `404`，App 只用局域网地址。
 
 **创建／导入项目**（用户确认的后续功能，协议 v1 的兼容扩展）
 
@@ -193,6 +277,8 @@ App 先连接服务器取得证书，计算出指纹，用**大号字体显示�
 
 插件内部通过 DSH 官方的 Remote API 实现以上接口，转换逻辑都在 `plugin/src/dsh/` 中。具体对应关系见 [调研文档](research/dsh-session-api.md) 第 4 节。**App 永远拿不到 DSH 的 cookie 或启动 token。**
 
+host 通过各 agent 的适配器实现以上接口，只转换协议列出的操作，不向 App 转发 agent 的原生消息，也不经手 agent 的登录凭据（ADR 0017）。
+
 ## 5. 数据结构
 
 ### 5.1 会话摘要
@@ -200,6 +286,7 @@ App 先连接服务器取得证书，计算出指纹，用**大号字体显示�
 ```json
 {
   "sessionId": "session-…",
+  "agent": "dsh",
   "title": "修复登录页样式",
   "workspaceId": "… 或 null",
   "cwd": "/home/me/project",
@@ -216,6 +303,10 @@ App 先连接服务器取得证书，计算出指纹，用**大号字体显示�
 `title` 在会话还没有标题时为 `null`（App 显示为「新会话」）；`workspaceId` 在会话没有归入任何工作区时为 `null`。`model` 是下一条消息会使用的模型，`permissionPreset` 是当前的权限模式，读不到时都为 `null`。
 
 `lastTurn` 是最近一轮**已经结束**的结果（字段含义同 5.4），`lastReply` 是那一轮模型最后一段回复的开头（最多 120 个字符）：插件先去掉 Markdown 标记（标题、引用、列表、任务框、代码围栏、分隔线、表格竖线，以及粗体、斜体、删除线、行内代码、链接和图片的符号，文字保留），再把换行和连续空白合成一个空格，App 直接显示。插件要读会话日志的末尾才拿得到这两项：任务结束时读一次并缓存；插件启动后只补算最近更新的 20 个会话，其余会话在下一次任务结束之前为 `null`。拿不到时为 `null`，旧插件没有这两个字段。
+
+`agent`（待实现）：会话属于哪个 agent，取值是 `/v1/info` 的 `agents` 中的 `id`（第 4 节「多个 agent」）。旧电脑端没有这个字段，App 当它属于唯一的 agent。
+
+`readOnly`（待实现）：只在会话只能看、不能操作时才有，`{ reason }`。`reason` 是给人看的一句中文说明，最多 200 个字符。例如 Claude Code 的会话正在电脑的终端里使用时，手机再写进去会悄悄丢掉一支历史（[调研](research/claude-code-acp.md) 4.2）。只读会话照常可以读历史、订阅实时消息；发消息、停止、另开对话、切换模型和权限模式返回 `409 SESSION_READ_ONLY`。App 隐藏这些入口，显示 `reason`。不再只读时，电脑端推送一条没有 `readOnly` 的 `session.updated`。
 
 `status` 为 `waiting` 表示有未处理的审批或提问（`attention` 不为空）。会话列表按「waiting → running → idle」排序，同一状态内按 `updatedAt` 倒序。
 
@@ -260,7 +351,8 @@ App 先连接服务器取得证书，计算出指纹，用**大号字体显示�
     "toolName": "bash",
     "reason": "允许本次操作使用 danger-full-access 权限：…",
     "summary": "运行命令：npm install",
-    "input": { "command": "npm install", "description": "…" }
+    "input": { "command": "npm install", "description": "…" },
+    "choices": ["allow", "allow-always", "reject"]
   },
   "createdAt": 1794107669094
 }
@@ -279,11 +371,12 @@ App 先连接服务器取得证书，计算出指纹，用**大号字体显示�
 ```
 
 - 审批的 `reason` 优先使用中文。DSH 的审批请求里看不到要执行的命令，插件会从会话日志中找到对应的工具调用，补上 `summary` 和 `input`（截断规则同 5.2）；找不到时这两个字段不出现，App 只显示 `toolName` 和 `reason`。
+- `choices`（待实现）：这个审批可以怎么回答。`allow` 只允许这一次；`reject` 拒绝；`allow-always` 允许，并且让 agent 以后遇到同类操作不再询问（写进 agent 自己的允许规则，例如 Claude Code 的「always allow」，「同类」的范围由 agent 决定）。列表一定包含 `allow` 和 `reject`。没有 `choices` 时就是这两项（DSH 插件、旧电脑端）。App 不认识的值不显示。
 - `sessionId` 对子代理（subagent）发起的事项可能是子代理的 id，不在会话列表中。v1 的 App 照样显示和处理即可。
 
 回答（`POST /v1/attention/{attentionId}/answer`）：
 
-- 审批：`{ "decision": "allow" | "reject" }`。DSH 的审批**只对当前这一个请求有效**，没有「以后都允许」这个选项。想减少审批次数，要去切换权限模式。
+- 审批：`{ "decision": "allow" | "allow-always" | "reject" }`，`decision` 必须是这个审批的 `choices` 之一，否则返回 `400`。DSH 的审批**只对当前这一个请求有效**，没有 `allow-always`；想减少审批次数，要去切换权限模式。
 - 提问：`{ "answers": [{ "id": "q1", "selected": ["方案A"], "custom": "可选的自由文本" }] }`。`id` 必须属于这个提问，`selected` 只能是选项中的 `label`，单选题最多选一项；每个问题至少选一项或填写 `custom`（最多 4,000 个字符）。不需要回答全部问题。
 - 格式不对时返回 `400`，事项保持待处理。
 
@@ -331,7 +424,7 @@ App 只维持**一条** WebSocket 连接，前台服务和界面共用。
 | 关闭码 | 含义 | App 的处理 |
 |---|---|---|
 | `4401` | 设备在电脑上被撤销 | 停止重连，提示重新配对 |
-| `1013` | DSH 暂时不可用（关闭前会先发一条 `error`，`code` 为 `DSH_UNAVAILABLE`） | 稍后重连 |
+| `1013` | 电脑端暂时无法提供服务（DSH 插件：DSH 暂时不可用，关闭前会先发一条 `error`，`code` 为 `DSH_UNAVAILABLE`）。host 中单个 agent 不可用时不会断开 | 稍后重连 |
 | `1008` | App 违反协议（例如发送二进制帧） | 这是 App 的 bug |
 | 其他 | 网络断开、插件或 DSH 重启等 | 按退避重连 |
 
@@ -391,10 +484,16 @@ DSH 重启（端口会变）时插件也会重启，连接会断开；DSH 启动
 | `PAIRING_CODE_INVALID` | 400 | 配对码错误或已过期 |
 | `PAIRING_LOCKED` | 429 | 输错次数过多，接口暂时锁定（带 `Retry-After`） |
 | `PAIRING_DEVICE_LIMIT` | 409 | 已配对设备达到上限（20 台） |
+| `PAIRING_LAN_ONLY` | 403 | 经中继调用了配对接口；配对只在局域网提供（1.1，待实现） |
 | `ATTENTION_RESOLVED` | 409 | 这项审批或提问已经在别处处理掉了 |
+| `SESSION_READ_ONLY` | 409 | 会话只读，不能操作（5.1，待实现） |
 | `DSH_UNAVAILABLE` | 503 | DSH 还没启动完成，或插件暂时连不上 DSH |
 | `DSH_ERROR` | 502 | DSH 拒绝了这个操作，或返回了插件无法处理的结果（`message` 中只带 DSH 的错误码，不带原始错误信息） |
 | `DSH_INCOMPATIBLE` | 503 | DSH 版本不兼容 |
+| `AGENT_UNAVAILABLE` | 503 | host：这个 agent 暂时不可用，例如程序没装或启动失败（待实现） |
+| `AGENT_ERROR` | 502 | host：agent 拒绝了这个操作，或返回了无法处理的结果（`message` 中不带 agent 的原始错误信息，待实现） |
+| `AGENT_INCOMPATIBLE` | 503 | host：agent 的版本不兼容（待实现） |
+| `NOT_SUPPORTED` | 501 | 这个 agent 没有这项功能（第 4 节「多个 agent」，待实现） |
 | `NOT_FOUND` | 404 | 接口不存在（也用于会话或待处理事项不存在） |
 | `METHOD_NOT_ALLOWED` | 405 | 不支持该请求方法，`Allow` 响应头列出支持的方法 |
 | `BAD_REQUEST` | 400 | 请求格式错误，包括缺少字段、字段格式不对、不是合法的 JSON |
@@ -406,11 +505,12 @@ DSH 重启（端口会变）时插件也会重启，连接会断开；DSH 启动
 | `PAYLOAD_TOO_LARGE` | 413 | 请求体过大 |
 | `IMAGE_INVALID` | 400 | DSH 认为消息里的图片已损坏或不是支持的格式，消息没有发出 |
 | `IMAGES_NOT_SUPPORTED` | 400 | 当前模型看不了图片，消息没有发出 |
-| `INTERNAL` | 500 | 插件内部错误（不附带细节） |
+| `INTERNAL` | 500 | 电脑端内部错误（不附带细节） |
 
 `message` 里不得包含 token、配对码或任何路径之类的敏感信息。
 
 ## 8. 版本兼容
 
 - App 连接后先调用 `/v1/info`，`protocol` 字段不认识时提示用户升级。
-- 协议出现不兼容的修改时，路径前缀升级为 `/v2`。插件至少同时支持当前和上一个版本。
+- 新增可选的字段、能力、地址类型、审批选项和错误码属于兼容扩展，不升级 `protocol`。App 遇到不认识的字段、能力和 `kind` 忽略，不认识的审批选项不显示，不认识的错误码按通用错误处理。
+- 协议出现不兼容的修改时，路径前缀升级为 `/v2`。电脑端至少同时支持当前和上一个版本。

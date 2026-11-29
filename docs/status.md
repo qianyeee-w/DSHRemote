@@ -4,7 +4,7 @@
 
 > 给新加入的 agent：读完根目录的 `AGENTS.md` 后读这一份。它记录项目做到了哪里、我们怎么协作，以及开发中踩过的坑。每完成一个阶段或做出重要决定，都要更新这份文件。
 
-最后更新：2026-11-29（协议加入多 agent 和中继；抽出 packages/core；改名为 Kite；发布 v0.1.0；确定下一阶段：改名 Kite、中继、多 agent，ADR 0015–0017；rc.2 走查的问题修进 rc.3；新版界面第一批 A1–A7 和第二批 B1–B6 全部完成，第三批 C1 完成，下一项 C2（图片附件）；M3 进行中：T1–T5 完成，`v0.1.0-rc.1` 已发布；新增开发优先级建议）
+最后更新：2026-11-29（中继服务端 A1；协议加入多 agent 和中继；抽出 packages/core；改名为 Kite；发布 v0.1.0；确定下一阶段：改名 Kite、中继、多 agent，ADR 0015–0017；rc.2 走查的问题修进 rc.3；新版界面第一批 A1–A7 和第二批 B1–B6 全部完成，第三批 C1 完成，下一项 C2（图片附件）；M3 进行中：T1–T5 完成，`v0.1.0-rc.1` 已发布；新增开发优先级建议）
 
 ## 1. 进度
 
@@ -46,6 +46,8 @@
 **抽出 packages/core（2026-11-29，ADR 0017）**：纯重构，行为不变（协议、配对页内容、错误文字、数据目录、安装方式都不变）。和具体 agent 无关的部分搬到 `packages/core`（`@kite/core`，不发布）：TLS、配对、`/v1/*` 路由和实时流、配对页、存储、配置、目录操作；插件 = core + `src/dsh/` 适配层。core 只通过 `src/backend.js` 的接口访问后端，DSH 专属的字段和文字在 `plugin/src/dsh/descriptor.js`（有测试逐字固定）。仓库根目录用 npm workspaces，只有一个 `package-lock.json`；插件安装包把 `@kite/core`（只有 `src` 和 `LICENSE`）和 `ws` 打包在内。唯一的输出变化：配对页上后端状态元素的 id 从 `dsh-state` 改为 `backend-state`（没有地方引用）。已知遗留：`storage.js`、`devices.js` 中状态文件损坏的报错写着「重启 DSH」，写 host 时改。
 
 **协议加入多 agent 和中继（2026-11-29，只改文档）**：`protocol.md` 改为「App ↔ 电脑端」（DSH 插件和 host 两种实现），新增的部分都标「待实现」，属于协议 v1 的兼容扩展，现有 App 和插件不用改。多 agent：`/v1/info` 的 `agents`（`id`、`version`、`capabilities`，第一项是默认 agent；没有 `agents` 的旧电脑端当作只有 DSH、能力全有），会话摘要的 `agent` 和 `readOnly`，`POST /v1/sessions` 的 `agent`，`/v1/models`、`/v1/permission-presets` 的 `?agent=`，审批的 `choices`（`allow-always`），错误码 `AGENT_*`、`NOT_SUPPORTED`、`SESSION_READ_ONLY`。中继：protocol.md 1.1，电脑在中继上的编号叫 `relayId`（ADR 0016 的 `hostId`，和 App 内部的 `hostId` 区分），中继地址**不放进配对二维码**，由需要认证的 `GET /v1/addresses` 提供（现有 App 拒绝多出字段的二维码；ADR 0016 末尾有补充说明），经中继配对返回 `403 PAIRING_LAN_ONLY`；`security.md` 新增「中继」一节。中继和电脑端之间的控制消息不经过 App，放到中继线第一步写进 `docs/relay-protocol.md`。下一步：中继（线 A）和 host（线 B）两条线同时开发，各用一个 worktree，动手前各自先给方案。
+
+**中继 A1：服务端（2026-11-29，ADR 0016）**：线 A 分三步：A1 中继服务端、A2 电脑端隧道（`packages/core`）和 `/v1/addresses`、A3 App 的地址列表和选路。A1 完成：`docs/relay-protocol.md`（中继 ↔ 电脑端：按 SNI 分流，控制连接 `/v1/host` 登记 `relayId`、收 `incoming`，数据连接 `/v1/conn/<connId>` 原样转发；中继用自签名证书，电脑端按指纹固定）；`relay/`（Go 1.27 + `coder/websocket`，镜像 `FROM scratch` 约 11 MB，非 root、只读文件系统可运行），部署说明在 `relay/README.md`。测试用真实的 TLS 和 WebSocket 模拟电脑和手机，覆盖 ADR 0016 要求的反向用例；SNI 解析有 fuzz 测试；CI 新增 `relay.yml`（含 `-race`，开发机没有 gcc，只在 CI 上跑）。开发机上的 Go 装在 `~/.local/go`。用户还没有部署到 VPS。下一步 A2。
 
 **改名为 Kite（2026-11-29，ADR 0015）**：`v0.1.0` 之后的第一个改动，只做改名。applicationId 和 Kotlin 包名改为 `io.github.qianyeeew.kite`；插件名 `kite`，数据目录 `<DSH_HOME>/kite/`；配对链接 `kite://pair?…`；安装包 `kite-X.Y.Z.apk`、`kite-plugin-X.Y.Z.tgz`；Gradle 属性 `kite.version`，签名环境变量 `KITE_*`。**保留不变**：签名密钥的别名 `dshremote` 和默认目录 `~/dshremote-release-key`（改了要重新生成或修改密钥），GitHub Secrets 的名字，录制样本 `plugin/test/fixtures/`，0015 之前的 ADR、调研记录和旧计划（历史记录）。升级方式：手机卸载旧 App 装新 App，DSH 里卸载旧插件装新插件，重新配对一次。下面的历史记录仍使用旧名。
 

@@ -1,0 +1,49 @@
+name: relay
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'relay/**'
+      - '.github/workflows/relay.yml'
+  pull_request:
+    paths:
+      - 'relay/**'
+      - '.github/workflows/relay.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: relay-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: gofmt / vet / test -race / fuzz / docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: relay
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: relay/go.mod
+          cache-dependency-path: relay/go.sum
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then echo "没有格式化：$unformatted"; exit 1; fi
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+      - name: fuzz SNI 解析
+        run: go test -run '^$' -fuzz FuzzRead -fuzztime 30s ./internal/sni
+      - name: docker build
+        run: docker build -t kite-relay:ci --build-arg VERSION=ci .
+      - name: 镜像冒烟测试
+        run: |
+          docker run --rm kite-relay:ci version
+          docker run --rm -e KITE_RELAY_DOMAIN=relay.example.com kite-relay:ci fingerprint

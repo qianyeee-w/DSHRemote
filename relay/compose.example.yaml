@@ -1,0 +1,27 @@
+# 复制为 compose.yaml，改好两个环境变量后 `docker compose up -d --build`。说明见 README.md。
+services:
+  kite-relay:
+    build: .
+    image: kite-relay:local
+    restart: unless-stopped
+    ports:
+      - "443:8443" # 对外端口改了的话，同时改 KITE_RELAY_PUBLIC_PORT
+    environment:
+      KITE_RELAY_DOMAIN: relay.example.com
+      # `docker compose run --rm kite-relay token` 打印的 sha256；多台电脑用逗号分隔
+      KITE_RELAY_TOKEN_HASHES: ""
+      # KITE_RELAY_PUBLIC_PORT: "443"
+    volumes:
+      - kite-relay-data:/data # 中继的密钥和证书，删掉后指纹会变
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  kite-relay-data:

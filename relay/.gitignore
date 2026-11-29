@@ -1,0 +1,4 @@
+# 本地运行时的数据目录（中继私钥）、自己的 compose 配置、编译出的程序
+/data/
+/compose.yaml
+/kite-relay

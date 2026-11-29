@@ -1,0 +1,7 @@
+# Docker 构建只需要源码
+*
+!go.mod
+!go.sum
+!cmd/
+!internal/
+**/*_test.go

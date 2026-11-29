@@ -19,6 +19,7 @@ Android App ──HTTPS / WSS（证书指纹固定 + 设备 token）──> 电�
 - `plugin/`：电脑端插件（Node，DSH 插件）= `packages/core` + DSH 适配层。装在官方 Desktop 或 `dsh web` 上，把外观层的操作转成 DSH 的接口调用。
 - Node 子项目用 npm workspaces 管理，在仓库根目录 `npm install`，只有根目录一个 `package-lock.json`。
 - `android/`：Android App（Kotlin + Jetpack Compose）。
+- `relay/`：中继（Go，Docker 部署），用户自己部署在 VPS 上，按 SNI 把手机的 TLS 连接原样转给电脑端，不解密（ADR 0016）。电脑端和 App 接入中继还在开发中。
 - 网络连通由用户自己解决（同一 Wi-Fi、Tailscale、VPN 等均可）。**安全不依赖网络**，见 `docs/security.md`。
 
 ## 必读文档
@@ -27,19 +28,21 @@ Android App ──HTTPS / WSS（证书指纹固定 + 设备 token）──> 电�
 |---|---|
 | `docs/status.md` | **项目现状与交接**：做到了哪里、下一步、协作方式、踩过的坑 |
 | `docs/spec-v1.md` | 第一版功能范围，**超出范围的功能不要做** |
-| `docs/protocol.md` | App ↔ 插件 的接口约定（单一事实来源） |
+| `docs/protocol.md` | App ↔ 电脑端 的接口约定（单一事实来源） |
+| `docs/relay-protocol.md` | 中继 ↔ 电脑端 的接口约定（单一事实来源） |
 | `docs/security.md` | 威胁模型与安全红线 |
 | `docs/decisions/` | 已确定的架构决策（ADR）；要推翻某条决策，先新写一条 ADR，不要直接改代码 |
 | `docs/roadmap.md` | 后续优化方向，以及 **v1 必须遵守的预留设计** |
 | `docs/design/ui-redesign/` | 新版界面的设计规格：截图、可打开的样稿、颜色字号和各屏规则。**改 App 界面之前必读**，落地顺序见 `docs/plans/ui-redesign.md` |
 | `docs/research/` | 调研记录。`dsh-session-api.md` 记录了 DSH 0.2.2-rc.1 接口的实测结论，**写插件的 DSH 适配层之前必读**；`dsh-plugin-install.md` 记录了 DSH 安装第三方插件的方式（安装包格式的依据） |
 
-各子项目自己的命令和约定写在 `packages/core/AGENTS.md`、`plugin/AGENTS.md` 和 `android/AGENTS.md` 里。
+各子项目自己的命令和约定写在 `packages/core/AGENTS.md`、`plugin/AGENTS.md`、`relay/AGENTS.md` 和 `android/AGENTS.md` 里。
 
 ## 版本基线
 
 - DSH：`0.2.2-rc.1`（Session V3）。只使用 DSH 的公开服务接口，**不修改 DSH 的内部字段**。
 - Node：≥ 20。
+- Go（只用于 `relay/`）：版本见 `relay/go.mod`，目前 1.27。
 - 插件运行平台：Windows、Linux。v1 不适配 macOS。
 - Android：minSdk 26（Android 8.0），compileSdk 37，targetSdk 35，applicationId `io.github.qianyeeew.kite`（ADR 0015；debug 包加后缀 `.debug`，ADR 0012），Kotlin + Jetpack Compose（ADR 0004、0011）。
 

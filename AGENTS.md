@@ -19,7 +19,7 @@ Android App ──HTTPS / WSS（证书指纹固定 + 设备 token）──> 电�
 - `plugin/`：电脑端插件（Node，DSH 插件）= `packages/core` + DSH 适配层。装在官方 Desktop 或 `dsh web` 上，把外观层的操作转成 DSH 的接口调用。
 - Node 子项目用 npm workspaces 管理，在仓库根目录 `npm install`，只有根目录一个 `package-lock.json`。
 - `android/`：Android App（Kotlin + Jetpack Compose）。
-- `relay/`：中继（Go，Docker 部署），用户自己部署在 VPS 上，按 SNI 把手机的 TLS 连接原样转给电脑端，不解密（ADR 0016）。电脑端已接入（中继配置在本机配对页上填写，隧道在 `packages/core/src/relay/`），App 还在开发中。
+- `relay/`：中继（Go，Docker 部署），用户自己部署在 VPS 上，按 SNI 把手机的 TLS 连接原样转给电脑端，不解密（ADR 0016）。电脑端已接入（中继配置在本机配对页上填写，隧道在 `packages/core/src/relay/`）；App 局域网优先，连不上时自动经中继（`data/live/HostConnection.kt`）。
 - 网络连通由用户自己解决（同一 Wi-Fi、Tailscale、VPN 等均可）。**安全不依赖网络**，见 `docs/security.md`。
 
 ## 必读文档

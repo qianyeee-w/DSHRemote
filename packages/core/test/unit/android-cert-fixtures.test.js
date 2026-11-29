@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { X509Certificate } from 'node:crypto'
 import { spkiFingerprint } from '../../src/tls/certificate.js'
 
-const dir = fileURLToPath(new URL('../../../android/app/src/sharedTest/resources/plugin-certs/', import.meta.url))
+const dir = fileURLToPath(new URL('../../../../android/app/src/sharedTest/resources/plugin-certs/', import.meta.url))
 
 test('fingerprints.json 和插件对每张证书算出的指纹一致', () => {
   /** @type {Record<string, string>} */

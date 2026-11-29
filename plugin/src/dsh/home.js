@@ -4,7 +4,7 @@
  */
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { openStorage } from '../storage.js'
+import { openStorage } from '@kite/core/storage.js'
 
 /**
  * DSH 的数据目录：优先使用 DSH_HOME 环境变量，否则为 ~/.dsh。

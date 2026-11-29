@@ -3,7 +3,7 @@
  * 发布用的命令（M3 T4）。.github/workflows/release.yml 调用，发版前也在本地用。步骤见 docs/release.md。
  *
  *   node plugin/scripts/release.mjs bump <版本>
- *       把 android/gradle.properties、plugin/package.json、plugin/package-lock.json 中的版本号统一改成 <版本>。
+ *       把 android/gradle.properties、plugin/package.json、仓库根目录 package-lock.json 中插件的版本号统一改成 <版本>。
  *   node plugin/scripts/release.mjs check-version [--tag vX.Y.Z]
  *       检查上面三处版本号一致；给了 --tag 时还检查标签。输出版本号；在 GitHub Actions 中写入步骤输出 version、prerelease。
  *   node plugin/scripts/release.mjs notes --version <版本> --out <文件>
@@ -24,7 +24,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const FILES = {
   gradle: join(ROOT, 'android', 'gradle.properties'),
   plugin: join(ROOT, 'plugin', 'package.json'),
-  pluginLock: join(ROOT, 'plugin', 'package-lock.json'),
+  // npm workspaces：只有仓库根目录一个 lock 文件，插件记在 packages.plugin 下
+  lock: join(ROOT, 'package-lock.json'),
   changelog: join(ROOT, 'CHANGELOG.md'),
   cert: join(ROOT, 'android', 'release-cert.sha256'),
 }
@@ -60,18 +61,18 @@ try {
     const pkg = readJson(FILES.plugin)
     pkg.version = version
     writeJson(FILES.plugin, pkg)
-    const lock = readJson(FILES.pluginLock)
-    lock.version = version
-    if (lock.packages?.['']) lock.packages[''].version = version
-    writeJson(FILES.pluginLock, lock)
-    console.log(`版本号已改为 ${version}：android/gradle.properties、plugin/package.json、plugin/package-lock.json`)
+    const lock = readJson(FILES.lock)
+    if (!lock.packages?.plugin) throw new Error('package-lock.json 中没有 packages.plugin，先在仓库根目录运行 npm install')
+    lock.packages.plugin.version = version
+    writeJson(FILES.lock, lock)
+    console.log(`版本号已改为 ${version}：android/gradle.properties、plugin/package.json、package-lock.json`)
   } else if (command === 'check-version') {
-    const lock = readJson(FILES.pluginLock)
+    const lock = readJson(FILES.lock)
     const version = checkVersions({
       tag: args.tag,
       gradle: readGradleVersion(readFileSync(FILES.gradle, 'utf8')),
       plugin: readJson(FILES.plugin).version,
-      pluginLock: lock.packages?.['']?.version ?? lock.version,
+      pluginLock: lock.packages?.plugin?.version,
     })
     const prerelease = parseVersion(version).prerelease
     githubOutput({ version, prerelease: String(prerelease) })

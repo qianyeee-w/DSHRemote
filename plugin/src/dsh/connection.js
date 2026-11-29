@@ -19,7 +19,7 @@
 import http from 'node:http'
 import { randomUUID } from 'node:crypto'
 import WebSocket from 'ws'
-import { BackendUnavailableError } from '../backend.js'
+import { BackendUnavailableError } from '@kite/core/backend.js'
 
 const UNARY_TIMEOUT_MS = 30_000
 const LOGIN_TIMEOUT_MS = 10_000

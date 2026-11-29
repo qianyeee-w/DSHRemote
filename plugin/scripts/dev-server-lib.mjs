@@ -6,7 +6,7 @@
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { isIPv4 } from 'node:net'
-import qrcode from '../src/vendor/qrcode.mjs'
+import qrcode from '@kite/core/vendor/qrcode.mjs'
 
 /** App 开发用的局域网端口默认值。不用插件的默认值 3190 / 3191：开发机上它们可能已经被用户自己的 DSH 占用 */
 export const DEFAULT_LAN_PORT = 3290

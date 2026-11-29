@@ -75,7 +75,7 @@ test('readGradleVersion / setGradleVersion：只改 kite.version 一行', () => 
 test('readGradleVersion：仓库中的 gradle.properties 和 package.json 版本一致', () => {
   const gradle = readGradleVersion(readFileSync(new URL('../../../android/gradle.properties', import.meta.url), 'utf8'))
   const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version
-  const lock = JSON.parse(readFileSync(new URL('../../package-lock.json', import.meta.url), 'utf8')).packages[''].version
+  const lock = JSON.parse(readFileSync(new URL('../../../package-lock.json', import.meta.url), 'utf8')).packages.plugin.version
   assert.equal(checkVersions({ gradle, plugin: pkg, pluginLock: lock }), gradle)
 })
 
@@ -89,7 +89,7 @@ test('checkVersions：【反向】任何一处不一致都失败，并说明是�
   assert.throws(() => checkVersions({ tag: 'v0.1.1', gradle: '0.1.0', plugin: '0.1.0', pluginLock: '0.1.0' }), /标签是 v0\.1\.1/)
   assert.throws(() => checkVersions({ tag: '0.1.0', gradle: '0.1.0', plugin: '0.1.0', pluginLock: '0.1.0' }), /标签应为 v0\.1\.0/)
   assert.throws(() => checkVersions({ gradle: '0.1.0', plugin: '0.1.1', pluginLock: '0.1.1' }), /plugin\/package\.json 是 0\.1\.1/)
-  assert.throws(() => checkVersions({ gradle: '0.1.0', plugin: '0.1.0', pluginLock: '0.0.9' }), /package-lock\.json 是 0\.0\.9/)
+  assert.throws(() => checkVersions({ gradle: '0.1.0', plugin: '0.1.0', pluginLock: '0.0.9' }), /package-lock\.json 中插件是 0\.0\.9/)
   assert.throws(() => checkVersions({ tag: 'v0.1', gradle: '0.1', plugin: '0.1', pluginLock: '0.1' }), /版本号格式不对/)
 })
 

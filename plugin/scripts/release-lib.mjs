@@ -41,13 +41,13 @@ export function readGradleVersion(text) {
 
 /**
  * 检查各处的版本号一致。tag 为空时（手动触发的试运行）只检查文件之间一致。
- * @param {{ tag?: string | undefined, gradle: string, plugin: string, pluginLock: string }} sources
+ * @param {{ tag?: string | undefined, gradle: string, plugin: string, pluginLock: string | undefined }} sources pluginLock 是仓库根目录 package-lock.json 中插件的版本
  * @returns {string} 版本号
  */
 export function checkVersions(sources) {
   const problems = []
   if (sources.plugin !== sources.gradle) problems.push(`plugin/package.json 是 ${sources.plugin}，android/gradle.properties 是 ${sources.gradle}`)
-  if (sources.pluginLock !== sources.plugin) problems.push(`plugin/package-lock.json 是 ${sources.pluginLock}，plugin/package.json 是 ${sources.plugin}`)
+  if (sources.pluginLock !== sources.plugin) problems.push(`package-lock.json 中插件是 ${sources.pluginLock}，plugin/package.json 是 ${sources.plugin}`)
   if (sources.tag !== undefined && sources.tag !== `v${sources.gradle}`) problems.push(`标签是 ${sources.tag}，版本号是 ${sources.gradle}（标签应为 v${sources.gradle}）`)
   if (problems.length > 0) throw new Error(`版本号不一致：\n  ${problems.join('\n  ')}\n用 node plugin/scripts/release.mjs bump <版本> 统一修改`)
   parseVersion(sources.gradle)

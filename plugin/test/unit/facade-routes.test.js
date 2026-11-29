@@ -8,16 +8,16 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { generatePrivateKeyPem, issueSelfSignedCertificate, spkiFingerprint } from '../../src/tls/certificate.js'
-import { startLanServer } from '../../src/server/https.js'
-import { createRouter } from '../../src/server/routes.js'
-import { PairingCodes } from '../../src/pairing/codes.js'
-import { DeviceRegistry } from '../../src/pairing/devices.js'
-import { openStorage } from '../../src/storage.js'
+import { generatePrivateKeyPem, issueSelfSignedCertificate, spkiFingerprint } from '@kite/core/tls/certificate.js'
+import { startLanServer } from '@kite/core/server/https.js'
+import { createRouter } from '@kite/core/server/routes.js'
+import { PairingCodes } from '@kite/core/pairing/codes.js'
+import { DeviceRegistry } from '@kite/core/pairing/devices.js'
+import { openStorage } from '@kite/core/storage.js'
 import { dshDescriptor } from '../../src/dsh/descriptor.js'
 import { DshUnavailableError } from '../../src/dsh/connection.js'
 import { FacadeError } from '../../src/dsh/facade.js'
-import { pinnedRequest } from '../helpers/pinned-client.js'
+import { pinnedRequest } from '../../../packages/core/test/helpers/pinned-client.js'
 
 const keyPem = generatePrivateKeyPem()
 /** 图片接口的桩返回的字节：PNG 文件头加上几个非 UTF-8 的字节，检查响应体原样传输 */
@@ -26,7 +26,7 @@ const IMAGE_ID = 'a'.repeat(64)
 const certPem = issueSelfSignedCertificate(keyPem)
 const fingerprint = spkiFingerprint(certPem)
 
-/** @type {{ home: string, devices: DeviceRegistry, server: import('../../src/server/https.js').LanServer, token: string, deviceId: string, calls: { op: string, args: unknown[] }[], behavior: { error?: unknown }, audit: { event: string, detail?: Record<string, string> }[], changed: string[] }} */
+/** @type {{ home: string, devices: DeviceRegistry, server: import('@kite/core/server/https.js').LanServer, token: string, deviceId: string, calls: { op: string, args: unknown[] }[], behavior: { error?: unknown }, audit: { event: string, detail?: Record<string, string> }[], changed: string[] }} */
 let env
 
 beforeEach(async () => {
@@ -45,7 +45,7 @@ beforeEach(async () => {
     if (op === 'image') return { mediaType: 'image/png', data: PNG_BYTES }
     return op === 'answerAttention' ? { attentionId: args[1] } : { op }
   }
-  const facade = /** @type {import('../../src/backend.js').Backend} */ (/** @type {unknown} */ ({
+  const facade = /** @type {import('@kite/core/backend.js').Backend} */ (/** @type {unknown} */ ({
     directories: op('directories'), createDirectory: op('createDirectory'), registerWorkspace: op('registerWorkspace'),
     workspaces: op('workspaces'), sessions: op('sessions'), models: op('models'), permissionPresets: op('permissionPresets'), messages: op('messages'), usage: op('usage'), plan: op('plan'), image: op('image'),
     createSession: op('createSession'), prompt: op('prompt'), fork: op('fork'), cancel: op('cancel'), selectModel: op('selectModel'),

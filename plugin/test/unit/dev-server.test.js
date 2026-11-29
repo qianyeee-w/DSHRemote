@@ -5,8 +5,8 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import qrcode from '../../src/vendor/qrcode.mjs'
-import { renderAdminPage } from '../../src/admin/page.js'
+import qrcode from '@kite/core/vendor/qrcode.mjs'
+import { renderAdminPage } from '@kite/core/admin/page.js'
 import {
   DEFAULT_LAN_PORT, defaultHome, startOptions, parseCsrf, parsePairingCode, parseDshState, parseDevices, renderQr, groupFingerprint,
 } from '../../scripts/dev-server-lib.mjs'
@@ -14,7 +14,7 @@ import { dshView } from '../../src/dsh/descriptor.js'
 
 const FINGERPRINT = 'AbCdEfGh1234567890abcdefghijklmnopqrstuvwxy'
 
-/** @param {Partial<import('../../src/admin/page.js').AdminView>} overrides */
+/** @param {Partial<import('@kite/core/admin/page.js').AdminView>} overrides */
 function page(overrides = {}) {
   return renderAdminPage({
     csrfToken: 'csrf-token-1',

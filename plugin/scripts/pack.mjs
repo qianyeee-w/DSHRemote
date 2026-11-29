@@ -8,23 +8,33 @@
  * 运行时依赖（ws）打包在里面，安装时不需要联网。为什么用 .tgz、不用 zip 或目录，见 docs/research/dsh-plugin-install.md。
  *
  * 做的事：
- *   1. 把 package.json 的 files、README.md 和运行时依赖（从 node_modules 复制）放进临时目录；
+ *   1. 把 package.json 的 files、README.md 和运行时依赖放进临时目录。依赖先在 plugin/node_modules、再在仓库根目录的
+ *      node_modules（npm workspaces）里找；仓库内的包（@kite/core，是指向源码的链接）只复制它 package.json 的 files；
  *   2. 写入去掉开发依赖和脚本、声明 bundleDependencies 的 package.json；
  *   3. npm pack，检查包里的文件（不能有测试、脚本、开发依赖、密钥和证书），不通过时删除安装包并失败。
  *
  * 输出：stdout 最后一行 JSON {file, version, sha256}。在 GitHub Actions 中还会写入步骤输出 package 和 sha256。
- * 运行前先 npm ci（需要 node_modules 中的运行时依赖）。
+ * 运行前先在仓库根目录运行 npm ci（需要 node_modules 中的运行时依赖）。
  */
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { checkPackFiles, packageFileName, stagedManifest } from './pack-lib.mjs'
 
 const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const ROOT = resolve(PLUGIN_DIR, '..')
+/** 找依赖的 node_modules，和 Node 解析模块的顺序一致：先插件自己的，再仓库根目录的（npm workspaces 提升到这里） */
+const MODULE_DIRS = [join(PLUGIN_DIR, 'node_modules'), join(ROOT, 'node_modules')]
+
+/** @param {string} name 包名 @returns {string} 包所在的目录（可能是指向仓库内源码的链接） */
+function packageDir(name) {
+  for (const dir of MODULE_DIRS) if (existsSync(join(dir, name, 'package.json'))) return join(dir, name)
+  throw new Error(`node_modules 中没有运行时依赖 ${name}，先在仓库根目录运行 npm ci`)
+}
 const { values: args } = parseArgs({ options: { out: { type: 'string' } } })
 const outDir = resolve(args.out ?? join(PLUGIN_DIR, 'dist'))
 
@@ -42,10 +52,8 @@ function runtimeClosure(direct) {
   while (queue.length > 0) {
     const name = /** @type {string} */ (queue.shift())
     if (seen.has(name)) continue
-    const manifestPath = join(PLUGIN_DIR, 'node_modules', name, 'package.json')
-    if (!existsSync(manifestPath)) throw new Error(`node_modules 中没有运行时依赖 ${name}，先运行 npm ci`)
     seen.add(name)
-    queue.push(...Object.keys(readJson(manifestPath).dependencies ?? {}))
+    queue.push(...Object.keys(readJson(join(packageDir(name), 'package.json')).dependencies ?? {}))
   }
   return [...seen].sort()
 }
@@ -69,7 +77,19 @@ try {
     if (existsSync(from)) cpSync(from, join(staging, entry), { recursive: true })
     else if (entry !== 'README.md') throw new Error(`package.json 的 files 中的 ${entry} 不存在`)
   }
-  for (const name of closure) cpSync(join(PLUGIN_DIR, 'node_modules', name), join(staging, 'node_modules', name), { recursive: true })
+  for (const name of closure) {
+    const from = packageDir(name)
+    const to = join(staging, 'node_modules', name)
+    if (realpathSync(from).startsWith(`${ROOT}${sep}packages${sep}`)) {
+      // 仓库内的包：只放 package.json 和它的 files（不带测试、配置和 node_modules）
+      const pkg = readJson(join(from, 'package.json'))
+      mkdirSync(to, { recursive: true })
+      cpSync(join(from, 'package.json'), join(to, 'package.json'))
+      for (const entry of pkg.files ?? []) cpSync(join(from, entry), join(to, entry), { recursive: true, dereference: true })
+    } else {
+      cpSync(from, to, { recursive: true, dereference: true })
+    }
+  }
   const staged = stagedManifest(manifest)
   writeFileSync(join(staging, 'package.json'), `${JSON.stringify(staged, null, 2)}\n`)
 

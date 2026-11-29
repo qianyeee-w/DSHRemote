@@ -5,23 +5,23 @@
  * 只负责组装各模块和管理生命周期；具体逻辑在 src/ 下。
  * 必需的 DSH 服务只有 webServer 和 connection；模型服务 llm 是可选的，只用来读模型能否看图（见 plugin/AGENTS.md、ADR 0014）。
  */
-import { parseConfig } from './src/config.js'
+import { parseConfig } from '@kite/core/config.js'
 import { openPluginStorage } from './src/dsh/home.js'
 import { DSH_CONFLICT_HINT, dshDescriptor, dshView } from './src/dsh/descriptor.js'
-import { loadOrCreateIdentity } from './src/tls/identity.js'
-import { startLanServer } from './src/server/https.js'
-import { createRouter } from './src/server/routes.js'
-import { PairingCodes } from './src/pairing/codes.js'
-import { DeviceRegistry } from './src/pairing/devices.js'
-import { startAdminServer } from './src/admin/server.js'
-import { openInBrowser } from './src/admin/open-browser.js'
+import { loadOrCreateIdentity } from '@kite/core/tls/identity.js'
+import { startLanServer } from '@kite/core/server/https.js'
+import { createRouter } from '@kite/core/server/routes.js'
+import { PairingCodes } from '@kite/core/pairing/codes.js'
+import { DeviceRegistry } from '@kite/core/pairing/devices.js'
+import { startAdminServer } from '@kite/core/admin/server.js'
+import { openInBrowser } from '@kite/core/admin/open-browser.js'
 import { DshConnection } from './src/dsh/connection.js'
 import { Facade } from './src/dsh/facade.js'
 import { AttentionTracker } from './src/dsh/attention.js'
 import { LiveHub } from './src/dsh/live.js'
-import { attachStream } from './src/server/stream.js'
+import { attachStream } from '@kite/core/server/stream.js'
 import { dshVersionStatus } from './src/dsh/versions.js'
-import { listenError } from './src/listen-error.js'
+import { listenError } from '@kite/core/listen-error.js'
 import { readFileSync } from 'node:fs'
 
 export const name = 'kite'
@@ -63,7 +63,7 @@ export async function apply(ctx, rawConfig) {
 
 /**
  * @param {any} ctx
- * @param {import('./src/config.js').PluginConfig} config
+ * @param {import('@kite/core/config.js').PluginConfig} config
  * @param {(level: 'info' | 'warn' | 'error', message: string) => void} log
  */
 async function start(ctx, config, log) {

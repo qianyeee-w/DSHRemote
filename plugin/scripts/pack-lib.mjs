@@ -54,6 +54,7 @@ export function checkPackFiles(paths, manifest) {
       const segments = path.split('/')
       const name = segments[1]?.startsWith('@') ? `${segments[1]}/${segments[2]}` : segments[1]
       if (!name || !manifest.bundled.includes(name)) problems.push(`不能包含未声明为运行时依赖的包：${path}`)
+      else if (name.startsWith('@kite/') && /^(test|scripts|node_modules)$/.test(segments[3] ?? '')) problems.push(`仓库内的包不能带测试、脚本和依赖目录：${path}`)
     } else if (!allowedRoots.has(path) && !allowedRoots.has(top)) problems.push(`不在 package.json 的 files 中：${path}`)
   }
   const normalized = new Set(paths.map((p) => p.replace(/\\/g, '/')))

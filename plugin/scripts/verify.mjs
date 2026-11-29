@@ -23,7 +23,7 @@ import { homedir, platform, release } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { parseArgs } from 'node:util'
-import { pinnedRequest, pinnedWebSocket, collectMessages, PinMismatchError } from '../test/helpers/pinned-client.js'
+import { pinnedRequest, pinnedWebSocket, collectMessages, PinMismatchError } from '../../packages/core/test/helpers/pinned-client.js'
 
 const { values: args } = parseArgs({
   options: {

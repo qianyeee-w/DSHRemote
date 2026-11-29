@@ -62,6 +62,16 @@ test('checkPackFiles：不能包含开发依赖和其他未声明的包', () => 
   assert.ok(problems.every((p) => p.includes('未声明为运行时依赖')))
 })
 
+test('checkPackFiles：仓库内的包（@kite/core）只能带源码，不能带测试、脚本和依赖目录', () => {
+  const withCore = { ...manifest, bundled: [...manifest.bundled, '@kite/core'] }
+  const corePaths = ['node_modules/@kite/core/package.json', 'node_modules/@kite/core/src/backend.js']
+  assert.deepEqual(checkPackFiles([...good, ...corePaths], withCore), [])
+  const problems = checkPackFiles([...good, ...corePaths,
+    'node_modules/@kite/core/test/unit/https.test.js', 'node_modules/@kite/core/scripts/x.mjs', 'node_modules/@kite/core/node_modules/ws/index.js'], withCore)
+  assert.equal(problems.length, 3)
+  assert.ok(problems.every((p) => p.includes('仓库内的包不能带测试、脚本和依赖目录')))
+})
+
 test('checkPackFiles：不能包含密钥和证书，哪怕在允许的目录里', () => {
   const secrets = ['src/tls/test.pem', 'src/server.key', 'node_modules/ws/x.p12', 'release.jks', 'a.keystore', 'src/.env', '.env.local', 'b.PFX']
   const problems = checkPackFiles([...good, ...secrets], manifest)

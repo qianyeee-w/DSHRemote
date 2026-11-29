@@ -7,10 +7,10 @@
  */
 import { convertPlan } from './plan.js'
 import { convertUsage } from './usage.js'
-import { FacadeError } from '../backend.js'
+import { FacadeError } from '@kite/core/backend.js'
 import { DshUnavailableError } from './connection.js'
 import { convertPage, turnBefore, turnDigest } from './transcript.js'
-import { canonicalDirectory, createDirectory, DirectoryError, listDirectories } from '../directories.js'
+import { canonicalDirectory, createDirectory, DirectoryError, listDirectories } from '@kite/core/directories.js'
 import { IMAGE_ID, ImageInputError, ImageRefCache, imageRefs, imagesFromModalities, parseOutgoingImages } from './images.js'
 
 /** 历史消息分页：默认条数和上限 */

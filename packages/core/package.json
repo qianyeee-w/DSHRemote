@@ -1,0 +1,38 @@
+{
+  "name": "@kite/core",
+  "version": "0.0.0",
+  "description": "Kite 电脑端的公共部分：局域网 TLS、配对、设备 token、外观层 HTTPS/WSS 服务和本机配对页，和具体 agent 无关（ADR 0017）。",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test \"test/unit/**/*.test.js\"",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json",
+    "check": "npm run lint && npm run typecheck && npm test",
+    "browser-check": "node test/browser/admin-page.mjs"
+  },
+  "dependencies": {
+    "ws": "8.22.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.20.5",
+    "@types/ws": "8.18.2",
+    "eslint": "10.14.0",
+    "globals": "17.14.0",
+    "playwright-core": "^1.65.0",
+    "typescript": "7.0.2"
+  }
+}

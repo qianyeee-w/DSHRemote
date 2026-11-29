@@ -15,10 +15,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import net from 'node:net'
 import { randomUUID } from 'node:crypto'
-import { spkiFingerprint } from '../../src/tls/certificate.js'
-import { CERT_FILE } from '../../src/tls/identity.js'
+import { spkiFingerprint } from '@kite/core/tls/certificate.js'
+import { CERT_FILE } from '@kite/core/tls/identity.js'
 import { PLUGIN_DIR, log, freePort } from '../helpers/dsh-runtime.mjs'
-import { pinnedRequest, pinnedWebSocket, collectMessages } from '../helpers/pinned-client.js'
+import { pinnedRequest, pinnedWebSocket, collectMessages } from '../../../packages/core/test/helpers/pinned-client.js'
 import { STREAM_REPLY } from '../contract/fake-llm.mjs'
 
 const SCRIPT = join(PLUGIN_DIR, 'scripts', 'dev-server.mjs')

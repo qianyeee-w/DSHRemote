@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DSH_CONFLICT_HINT, DSH_UNAVAILABLE, dshDescriptor, dshView } from '../../src/dsh/descriptor.js'
 import { DSH_BASELINE_VERSION } from '../../src/dsh/versions.js'
-import { listenError } from '../../src/listen-error.js'
+import { listenError } from '@kite/core/listen-error.js'
 
 test('/v1/info 中 DSH 的字段：基线、当前版本、是否兼容', () => {
   let status = { version: /** @type {string | null} */ (null), compatible: /** @type {boolean | null} */ (null) }

@@ -10,7 +10,7 @@ import { DSH_BASELINE_VERSION } from './versions.js'
 /** 端口被占用时，除 VS Code 端口转发外另一个常见的占用者 */
 export const DSH_CONFLICT_HINT = '另一个装了本插件的 DSH'
 
-/** @type {import('../backend.js').UnavailableText} */
+/** @type {import('@kite/core/backend.js').UnavailableText} */
 export const DSH_UNAVAILABLE = Object.freeze({
   code: 'DSH_UNAVAILABLE',
   message: 'DSH 暂时不可用，请确认电脑上的 DeepSeek Harness 正在运行',
@@ -20,7 +20,7 @@ export const DSH_UNAVAILABLE = Object.freeze({
 
 /**
  * @param {() => DshVersionStatus} status 当前 DSH 的版本信息
- * @returns {import('../backend.js').BackendDescriptor}
+ * @returns {import('@kite/core/backend.js').BackendDescriptor}
  */
 export function dshDescriptor(status) {
   return {
@@ -35,8 +35,8 @@ export function dshDescriptor(status) {
 /**
  * 配对页「这台电脑」表格中 DSH 的一行。
  * @param {DshVersionStatus} dsh
- * @param {import('../backend.js').BackendState} state 插件到 DSH 的连接状态
- * @returns {import('../backend.js').BackendView}
+ * @param {import('@kite/core/backend.js').BackendState} state 插件到 DSH 的连接状态
+ * @returns {import('@kite/core/backend.js').BackendView}
  */
 export function dshView(dsh, state) {
   const versionText = dsh.version === null

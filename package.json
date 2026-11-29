@@ -1,0 +1,12 @@
+{
+  "name": "kite-workspace",
+  "private": true,
+  "description": "Kite 的 Node 子项目（npm workspaces）：packages/core 是和具体 agent 无关的公共部分，plugin 是 DSH 插件。",
+  "workspaces": [
+    "packages/core",
+    "plugin"
+  ],
+  "engines": {
+    "node": ">=20"
+  }
+}

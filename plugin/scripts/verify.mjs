@@ -42,7 +42,7 @@ const ADMIN_PORT = Number(args['admin-port'])
 const REMOTE = args.host !== undefined
 const HOST = args.host ?? '127.0.0.1'
 /** --keep 保存的临时设备。只在本机用户目录下，不在仓库里（安全红线 5） */
-const STATE_FILE = join(homedir(), '.dshremote-verify.json')
+const STATE_FILE = join(homedir(), '.kite-verify.json')
 
 const PORT_HINT = `可能是插件没有加载、端口改过（请加 --admin-port / --lan-port），或者端口被其他程序占用，例如 VS Code 的端口转发。`
   + `在 PowerShell 中运行 Get-NetTCPConnection -LocalPort ${ADMIN_PORT},${LAN_PORT} -State Listen 查看占用端口的进程（OwningProcess），见验证文档的「端口被占用」一节`
@@ -113,7 +113,7 @@ async function api(method, path, body, options = {}) {
 const wait = (/** @type {number} */ ms) => new Promise((r) => setTimeout(r, ms))
 
 async function main() {
-  console.log(`DSHRemote 插件验证（${REMOTE ? `局域网模式，目标 ${HOST}` : '本机模式'}）\n`)
+  console.log(`Kite 插件验证（${REMOTE ? `局域网模式，目标 ${HOST}` : '本机模式'}）\n`)
   facts.mode = REMOTE ? 'lan' : 'local'
   facts.os = `${platform()} ${release()}`
   facts.node = process.version
@@ -125,7 +125,7 @@ async function main() {
       const page = /** @type {{ status: number, body: string }} */ (await admin('/').catch((error) => {
         throw new Error(`连不上 http://127.0.0.1:${ADMIN_PORT}（${error.message}）。${PORT_HINT}`)
       }))
-      if (page.status !== 200 || !page.body.includes('DSHRemote')) throw new Error(`返回的不是 DSHRemote 的配对页（HTTP ${page.status}）。${PORT_HINT}`)
+      if (page.status !== 200 || !page.body.includes('Kite')) throw new Error(`返回的不是 Kite 的配对页（HTTP ${page.status}）。${PORT_HINT}`)
       const fp = page.body.match(/<strong>([A-Za-z0-9_-]{8})<\/strong>([A-Za-z0-9_-]+)<br>/)
       if (!fp) throw new Error('页面上没有证书指纹')
       device.fingerprint = `${fp[1]}${fp[2]}`
@@ -264,7 +264,7 @@ async function main() {
       const sessionId = created.json().sessionId
       socket.send(JSON.stringify({ type: 'subscribe', sessionId }))
       await wait(300)
-      const sent = await api('POST', `/v1/sessions/${sessionId}/prompt`, { requestId: randomUUID(), text: '这是 DSHRemote 的验证消息，请用三句话介绍一下你自己，不要调用任何工具。' })
+      const sent = await api('POST', `/v1/sessions/${sessionId}/prompt`, { requestId: randomUUID(), text: '这是 Kite 的验证消息，请用三句话介绍一下你自己，不要调用任何工具。' })
       if (sent.status !== 200) throw new Error(`发消息返回 ${sent.status} ${JSON.stringify(sent.json().error)}`)
       const draft = await stream.waitFor((m) => m.type === 'message.upsert' && m.message.draft, 60_000).catch(() => undefined)
       await stream.waitFor((m) => m.type === 'message.upsert' && m.message.role === 'assistant' && !m.message.draft, 120_000)

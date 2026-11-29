@@ -15,8 +15,8 @@ const good = [
 ]
 
 test('packageFileName：正式版和 rc 版', () => {
-  assert.equal(packageFileName('0.1.0'), 'dshremote-plugin-0.1.0.tgz')
-  assert.equal(packageFileName('0.1.0-rc.1'), 'dshremote-plugin-0.1.0-rc.1.tgz')
+  assert.equal(packageFileName('0.1.0'), 'kite-plugin-0.1.0.tgz')
+  assert.equal(packageFileName('0.1.0-rc.1'), 'kite-plugin-0.1.0-rc.1.tgz')
 })
 
 test('packageFileName：版本号格式不对时报错', () => {
@@ -24,7 +24,7 @@ test('packageFileName：版本号格式不对时报错', () => {
 })
 
 test('stagedManifest：去掉开发依赖和脚本，运行时依赖声明为 bundleDependencies', () => {
-  const source = { name: 'dshremote', version: '0.1.0', dependencies: { ws: '8.22.1', a: '1.0.0' }, devDependencies: { eslint: '1' }, scripts: { test: 'x' }, files: ['src'] }
+  const source = { name: 'kite', version: '0.1.0', dependencies: { ws: '8.22.1', a: '1.0.0' }, devDependencies: { eslint: '1' }, scripts: { test: 'x' }, files: ['src'] }
   const staged = stagedManifest(source)
   assert.equal(staged.devDependencies, undefined)
   assert.equal(staged.scripts, undefined)

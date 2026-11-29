@@ -26,7 +26,7 @@ const HOST = '127.0.0.1'
 const START_TIMEOUT_MS = 240_000
 const STEP_TIMEOUT_MS = 30_000
 
-const home = mkdtempSync(join(tmpdir(), 'dshremote-devserver-'))
+const home = mkdtempSync(join(tmpdir(), 'kite-devserver-'))
 const LAN_PORT = await freePort()
 const ADMIN_PORT = await freePort()
 const portArgs = ['--home', home, '--port', String(LAN_PORT), '--admin-port', String(ADMIN_PORT), '--bind', HOST]
@@ -122,7 +122,7 @@ async function main() {
     if (!await step('启动：插件连上 DSH，状态文件记录端口和指纹', async () => {
       server = await startServer()
       const status = await cliJson(['status'])
-      phone.fingerprint = spkiFingerprint(readFileSync(join(home, 'home', 'dshremote', CERT_FILE), 'utf8'))
+      phone.fingerprint = spkiFingerprint(readFileSync(join(home, 'home', 'kite', CERT_FILE), 'utf8'))
       if (status.lanPort !== LAN_PORT || status.adminPort !== ADMIN_PORT) throw new Error(`端口不对：${JSON.stringify(status)}`)
       if (status.fingerprint !== phone.fingerprint) throw new Error('状态文件中的指纹和证书不一致')
       return `DSH ${status.dshVersion}`
@@ -141,7 +141,7 @@ async function main() {
     if (!await step('pair：二维码内容符合 protocol.md 2.1，手机用它完成配对', async () => {
       const pair = await cliJson(['pair', '--addr', HOST])
       const uri = new URL(pair.uri)
-      if (uri.protocol !== 'dshremote:' || uri.host !== 'pair') throw new Error(`二维码前缀不对：${uri.protocol}//${uri.host}`)
+      if (uri.protocol !== 'kite:' || uri.host !== 'pair') throw new Error(`二维码前缀不对：${uri.protocol}//${uri.host}`)
       const q = uri.searchParams
       const expected = { v: '1', h: HOST, p: String(LAN_PORT), fp: phone.fingerprint, c: pair.code }
       for (const [k, v] of Object.entries(expected)) if (q.get(k) !== v) throw new Error(`二维码字段 ${k} 不对`)

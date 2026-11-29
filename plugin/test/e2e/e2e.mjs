@@ -135,7 +135,7 @@ async function main() {
     const home = web.dshHome
     const projectParent = web.workspace
     let projectId = ''
-    phone.fingerprint = spkiFingerprint(await until(() => { try { return readFileSync(join(home, 'dshremote', CERT_FILE), 'utf8') } catch { return undefined } }, '插件生成证书'))
+    phone.fingerprint = spkiFingerprint(await until(() => { try { return readFileSync(join(home, 'kite', CERT_FILE), 'utf8') } catch { return undefined } }, '插件生成证书'))
     await until(async () => (await admin('/')).status === 200 && (await admin('/')).body.includes('data-state="ready"'), '插件连上 DSH')
 
     if (!await step('配对：在配对页生成配对码，手机用它换取 token', async () => {

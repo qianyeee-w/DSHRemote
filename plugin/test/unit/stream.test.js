@@ -53,7 +53,7 @@ function fakeHub() {
 let env
 
 beforeEach(async () => {
-  const home = await mkdtemp(join(tmpdir(), 'dshremote-stream-'))
+  const home = await mkdtemp(join(tmpdir(), 'kite-stream-'))
   const devices = await DeviceRegistry.open(await openStorage({ dshHome: home }))
   const registered = await devices.register({ name: 'Pixel', platform: 'android', appVersion: '0.1.0' })
   const router = createRouter({ dshStatus: () => ({ version: null, compatible: null }), facade: unusedFacade, codes: new PairingCodes(), devices })

@@ -35,7 +35,7 @@ export const GOAL_OBJECTIVE = '确认断线重连以后还能接着看当前会�
 
 export const MARKDOWN_REPLY = `# Markdown 测试
 
-这一段有 **粗体**、*斜体*、\`行内代码\` 和一个链接：[示例网站](https://example.com/dshremote)。
+这一段有 **粗体**、*斜体*、\`行内代码\` 和一个链接：[示例网站](https://example.com/kite)。
 
 ## 列表
 
@@ -75,7 +75,7 @@ function isInjectedContext(text) {
 }
 
 /** FAIL 关键词让假模型返回的错误说明 */
-export const FAIL_MESSAGE = 'fake failure for DSHRemote tests'
+export const FAIL_MESSAGE = 'fake failure for Kite tests'
 /** 落地方案 C2：最后一条用户消息里有图片时，回复「看到了 N 张图片」 */
 export const imageReply = (/** @type {number} */ count) => `看到了 ${count} 张图片`
 

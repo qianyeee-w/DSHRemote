@@ -11,13 +11,13 @@ import qrcode from '../src/vendor/qrcode.mjs'
 /** App 开发用的局域网端口默认值。不用插件的默认值 3190 / 3191：开发机上它们可能已经被用户自己的 DSH 占用 */
 export const DEFAULT_LAN_PORT = 3290
 
-/** 数据目录：DSHREMOTE_DEV_HOME > 平台的缓存目录。不放在仓库里。 */
+/** 数据目录：KITE_DEV_HOME > 平台的缓存目录。不放在仓库里。 */
 export function defaultHome(env = process.env, platform = process.platform) {
-  if (env.DSHREMOTE_DEV_HOME) return resolve(env.DSHREMOTE_DEV_HOME)
+  if (env.KITE_DEV_HOME) return resolve(env.KITE_DEV_HOME)
   const base = platform === 'win32'
     ? (env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'))
     : (env.XDG_CACHE_HOME ?? join(homedir(), '.cache'))
-  return join(base, 'dshremote-dev')
+  return join(base, 'kite-dev')
 }
 
 /**

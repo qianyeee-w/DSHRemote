@@ -12,7 +12,7 @@ const info = { name: 'Pixel 8', platform: 'android', appVersion: '0.1.0' }
 
 /** @param {(storage: import('../../src/storage.js').Storage) => Promise<void>} fn */
 async function withStorage(fn) {
-  const home = await mkdtemp(join(tmpdir(), 'dshremote-devices-'))
+  const home = await mkdtemp(join(tmpdir(), 'kite-devices-'))
   try { await fn(await openStorage({ dshHome: home })) } finally { await rm(home, { recursive: true, force: true }) }
 }
 

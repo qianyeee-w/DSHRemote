@@ -6,8 +6,8 @@
 
 import { parseVersion } from './release-lib.mjs'
 
-/** 安装包的文件名前缀，完整文件名为 dshremote-plugin-<版本>.tgz */
-export const PACKAGE_PREFIX = 'dshremote-plugin'
+/** 安装包的文件名前缀，完整文件名为 kite-plugin-<版本>.tgz */
+export const PACKAGE_PREFIX = 'kite-plugin'
 
 /** 安装包里必须有的文件 */
 export const REQUIRED_FILES = ['package.json', 'index.js', 'cordis.patch.yml', 'LICENSE']

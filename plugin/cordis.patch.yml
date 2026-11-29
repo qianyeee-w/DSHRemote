@@ -1,16 +1,16 @@
-# DSHRemote 插件：一行 Host 侧插件。
+# Kite 插件：一行 Host 侧插件。
 #
 # 要修改配置，在 profile 自己的 cordis.patch.yml 中按 id 整行替换。
 # DSH 会整行替换 config，所以要把需要的键全部写上；未知的键会导致插件加载失败。
-#   - id: dshremote
-#     name: dshremote
+#   - id: kite
+#     name: kite
 #     config:
 #       enabled: true
 #       lanPort: 3190
 #       ...
 - insert:
-    - id: dshremote
-      name: dshremote
+    - id: kite
+      name: kite
       config:
         # 是否启用
         enabled: true

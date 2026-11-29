@@ -29,7 +29,7 @@ const fingerprint = spkiFingerprint(certPem)
 let env
 
 beforeEach(async () => {
-  const home = await mkdtemp(join(tmpdir(), 'dshremote-read-'))
+  const home = await mkdtemp(join(tmpdir(), 'kite-read-'))
   const devices = await DeviceRegistry.open(await openStorage({ dshHome: home }))
   const registered = await devices.register({ name: 'Pixel', platform: 'android', appVersion: '0.1.0' })
   /** @type {{ op: string, args: unknown[] }[]} */

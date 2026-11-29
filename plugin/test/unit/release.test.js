@@ -27,19 +27,19 @@ function apksignerOutput({ certs = [CERT], v3 = false, verifies = true } = {}) {
   const multi = certs.length > 1
   for (const [i, cert] of certs.entries()) {
     const who = multi ? `V2 Signer #${i + 1}` : 'V2 Signer'
-    lines.push(`${who}: certificate DN: CN=DSHRemote`, `${who}: certificate SHA-256 digest: ${cert}`, `${who}: certificate SHA-1 digest: ${'cc'.repeat(20)}`)
+    lines.push(`${who}: certificate DN: CN=Kite`, `${who}: certificate SHA-256 digest: ${cert}`, `${who}: certificate SHA-1 digest: ${'cc'.repeat(20)}`)
     if (v3) lines.push(`V3 Signer: certificate SHA-256 digest: ${cert}`)
   }
   return `${lines.join('\n')}\n`
 }
 
 /** aapt2 dump badging 的输出 */
-function badgingOutput({ name = 'io.github.qianyeeew.dshremote', code = 10001, versionName = '0.1.0-rc.1', debuggable = false } = {}) {
+function badgingOutput({ name = 'io.github.qianyeeew.kite', code = 10001, versionName = '0.1.0-rc.1', debuggable = false } = {}) {
   return [
     `package: name='${name}' versionCode='${code}' versionName='${versionName}' platformBuildVersionName='17' platformBuildVersionCode='37' compileSdkVersion='37' compileSdkVersionCodename='17'`,
     "sdkVersion:'26'",
     "targetSdkVersion:'35'",
-    "application-label:'DSHRemote'",
+    "application-label:'Kite'",
     ...(debuggable ? ['application-debuggable'] : []),
     '',
   ].join('\n')
@@ -64,12 +64,12 @@ test('parseVersion：和 build.gradle.kts 拒绝同样的版本号', () => {
   }
 })
 
-test('readGradleVersion / setGradleVersion：只改 dshremote.version 一行', () => {
-  const text = 'org.gradle.caching=true\ndshremote.version=0.1.0\nkotlin.code.style=official\n'
+test('readGradleVersion / setGradleVersion：只改 kite.version 一行', () => {
+  const text = 'org.gradle.caching=true\nkite.version=0.1.0\nkotlin.code.style=official\n'
   assert.equal(readGradleVersion(text), '0.1.0')
-  assert.equal(setGradleVersion(text, '0.1.1-rc.1'), 'org.gradle.caching=true\ndshremote.version=0.1.1-rc.1\nkotlin.code.style=official\n')
+  assert.equal(setGradleVersion(text, '0.1.1-rc.1'), 'org.gradle.caching=true\nkite.version=0.1.1-rc.1\nkotlin.code.style=official\n')
   assert.throws(() => setGradleVersion(text, '0.1'), /版本号格式不对/)
-  assert.throws(() => readGradleVersion('a=b\n'), /没有 dshremote\.version/)
+  assert.throws(() => readGradleVersion('a=b\n'), /没有 kite\.version/)
 })
 
 test('readGradleVersion：仓库中的 gradle.properties 和 package.json 版本一致', () => {
@@ -146,7 +146,7 @@ test('parseApksigner：同一个证书在 V2、V3 中各出现一次时只算一
 })
 
 test('parseBadging：包名、版本、是否可调试', () => {
-  assert.deepEqual(parseBadging(badgingOutput()), { name: 'io.github.qianyeeew.dshremote', versionCode: 10001, versionName: '0.1.0-rc.1', debuggable: false, label: 'DSHRemote' })
+  assert.deepEqual(parseBadging(badgingOutput()), { name: 'io.github.qianyeeew.kite', versionCode: 10001, versionName: '0.1.0-rc.1', debuggable: false, label: 'Kite' })
   assert.equal(parseBadging(badgingOutput({ debuggable: true })).debuggable, true)
   assert.throws(() => parseBadging('nothing'), /没有 package 行/)
 })
@@ -170,7 +170,7 @@ test('checkApk：【反向】多个签名者、校验失败、release-cert.sha25
 })
 
 test('checkApk：【反向】debug 包、版本不对、可调试时失败', () => {
-  assert.match(checkApk({ ...goodApk(), badging: badgingOutput({ name: 'io.github.qianyeeew.dshremote.debug' }) }).join(), /包名/)
+  assert.match(checkApk({ ...goodApk(), badging: badgingOutput({ name: 'io.github.qianyeeew.kite.debug' }) }).join(), /包名/)
   assert.match(checkApk({ ...goodApk(), badging: badgingOutput({ versionName: '0.1.0' }) }).join(), /versionName/)
   assert.match(checkApk({ ...goodApk(), badging: badgingOutput({ code: 10099 }) }).join(), /versionCode/)
   assert.match(checkApk({ ...goodApk(), badging: badgingOutput({ debuggable: true }) }).join(), /可调试/)

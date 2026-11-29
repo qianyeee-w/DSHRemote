@@ -34,7 +34,7 @@ async function step(name, fn) {
   }
 }
 
-const home = mkdtempSync(join(tmpdir(), 'dshremote-browser-'))
+const home = mkdtempSync(join(tmpdir(), 'kite-browser-'))
 const devices = await DeviceRegistry.open(await openStorage({ dshHome: home }))
 const codes = new PairingCodes()
 const admin = await startAdminServer({

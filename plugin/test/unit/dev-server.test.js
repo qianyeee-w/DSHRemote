@@ -47,9 +47,9 @@ test('非法的端口和监听地址直接报错', () => {
 })
 
 test('数据目录：环境变量优先，否则放在平台的缓存目录，不在仓库里', () => {
-  assert.match(defaultHome({ DSHREMOTE_DEV_HOME: '/tmp/x' }, 'linux'), /x$/)
-  assert.equal(defaultHome({ XDG_CACHE_HOME: '/c' }, 'linux').replace(/\\/g, '/').endsWith('/c/dshremote-dev'), true)
-  assert.match(defaultHome({ LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local' }, 'win32'), /dshremote-dev$/)
+  assert.match(defaultHome({ KITE_DEV_HOME: '/tmp/x' }, 'linux'), /x$/)
+  assert.equal(defaultHome({ XDG_CACHE_HOME: '/c' }, 'linux').replace(/\\/g, '/').endsWith('/c/kite-dev'), true)
+  assert.match(defaultHome({ LOCALAPPDATA: 'C:\\Users\\me\\AppData\\Local' }, 'win32'), /kite-dev$/)
 })
 
 test('从配对页读取 CSRF token、连接状态和配对码', () => {
@@ -78,7 +78,7 @@ test('从配对页读取设备列表，设备名中的特殊字符被还原', ()
 })
 
 test('终端二维码：每个字符表示上下两个模块，内容与 qrcode 生成的一致', () => {
-  const text = 'dshremote://pair?v=1&h=192.168.3.26&p=3290'
+  const text = 'kite://pair?v=1&h=192.168.3.26&p=3290'
   const lines = renderQr(text)
   const qr = qrcode(0, 'M')
   qr.addData(text)

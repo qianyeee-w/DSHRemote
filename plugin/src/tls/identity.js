@@ -28,7 +28,7 @@ export const CERT_FILE = 'tls-cert.pem'
  */
 export async function loadOrCreateIdentity(storage, options = {}) {
   const now = options.now ?? new Date()
-  const commonName = options.commonName ?? `DSHRemote ${hostname()}`.slice(0, 64)
+  const commonName = options.commonName ?? `Kite ${hostname()}`.slice(0, 64)
   let keyPem = await storage.readText(KEY_FILE)
   let certPem = await storage.readText(CERT_FILE)
   /** @type {TlsIdentity['status']} */

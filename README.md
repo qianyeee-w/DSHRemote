@@ -1,4 +1,4 @@
-# DSHRemote
+# Kite
 
 用 Android 手机通过局域网，安全地操控电脑上的 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）。
 
@@ -10,7 +10,7 @@
 
 需要：电脑上的 DeepSeek Harness `0.2.2-rc.1` 或更新的 0.2.x（官方 Desktop 或 `dsh web`），Windows 或 Linux；Android 8.0 以上的手机。
 
-1. 从 [Releases](https://github.com/qianyeee-w/DSHRemote/releases) 下载 `dshremote-plugin-<版本>.tgz` 和 `dshremote-<版本>.apk`，可以用同名的 `.sha256` 文件核对。
+1. 从 [Releases](https://github.com/qianyeee-w/Kite/releases) 下载 `kite-plugin-<版本>.tgz` 和 `kite-<版本>.apk`，可以用同名的 `.sha256` 文件核对。
 2. **安装插件**：在 DSH 的「插件 → 添加插件」里填安装包的完整路径。装好后不要删除或移动这个文件。
 3. **安装 App**：把 APK 装到手机上。
 4. **配对**：插件第一次启动时会自动用浏览器打开本机配对页（`http://127.0.0.1:3191/`，只能在这台电脑上打开）。在 App 里扫页面上的二维码；扫不了时手动输入地址，并核对页面上显示的证书指纹。

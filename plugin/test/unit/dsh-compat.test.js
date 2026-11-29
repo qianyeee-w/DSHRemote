@@ -70,7 +70,7 @@ test('CHECKS：三项检测都在，名称和脚本输出的 check 字段一致'
 test('redact：去掉 token 这类长字符串，保留普通文字和路径', () => {
   const token = 'q3Jx9ZbD0yH7mK2pL5vN8wR4tA6sC1eF3gU0iO9jB7k' // 43 个字符的 base64url，和设备 token 同样长
   assert.equal(redact(`token=${token} 无效`), 'token=[已隐去] 无效')
-  assert.equal(redact('/home/runner/work/DSHRemote/plugin/test/e2e.mjs 第 3 行'), '/home/runner/work/DSHRemote/plugin/test/e2e.mjs 第 3 行')
+  assert.equal(redact('/home/runner/work/Kite/plugin/test/e2e.mjs 第 3 行'), '/home/runner/work/Kite/plugin/test/e2e.mjs 第 3 行')
 })
 
 test('needsIssue：同一个版本已有同名 issue（不论开关）时不再创建', () => {

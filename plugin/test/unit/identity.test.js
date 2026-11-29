@@ -12,7 +12,7 @@ const DAY = 24 * 60 * 60 * 1000
 
 /** @param {(storage: import('../../src/storage.js').Storage) => Promise<void>} fn */
 async function withStorage(fn) {
-  const home = await mkdtemp(join(tmpdir(), 'dshremote-identity-'))
+  const home = await mkdtemp(join(tmpdir(), 'kite-identity-'))
   try { await fn(await openStorage({ dshHome: home })) } finally { await rm(home, { recursive: true, force: true }) }
 }
 

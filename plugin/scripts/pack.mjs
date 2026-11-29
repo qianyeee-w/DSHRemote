@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * 生成插件安装包 dshremote-plugin-<版本>.tgz（M3 T3）。
+ * 生成插件安装包 kite-plugin-<版本>.tgz（M3 T3）。
  *
  *   npm run pack [-- --out <目录>]      默认输出到 plugin/dist/
  *
@@ -62,7 +62,7 @@ const fileName = packageFileName(manifest.version)
 /** @type {string[]} */
 const files = manifest.files ?? []
 const closure = runtimeClosure(manifest.dependencies ?? {})
-const staging = mkdtempSync(join(tmpdir(), 'dshremote-pack-'))
+const staging = mkdtempSync(join(tmpdir(), 'kite-pack-'))
 try {
   for (const entry of [...files, 'README.md']) {
     const from = join(PLUGIN_DIR, entry)

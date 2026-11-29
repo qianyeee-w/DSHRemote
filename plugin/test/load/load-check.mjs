@@ -9,7 +9,7 @@
  *   DSH_VERSION=0.2.3 npm run load-check   # 测试其他版本
  *   DSH_BIN=/path/to/dsh-entry.js npm run load-check   # 使用已安装的 DSH（指向 JS 入口文件）
  *   DSH_INSTALL_DIR=/path/to/dir npm run load-check    # 把 DSH 装在这个目录并复用（CI 用它做缓存）
- *   DSHREMOTE_PLUGIN_PACKAGE=dist/dshremote-plugin-X.Y.Z.tgz npm run load-check
+ *   KITE_PLUGIN_PACKAGE=dist/kite-plugin-X.Y.Z.tgz npm run load-check
  *                                          # 用安装包（npm run pack）离线安装，额外检查装进去的是安装包的副本
  *
  * 前置条件：PATH 上要有 pnpm。npm 版的 dsh 安装插件时会调用 pnpm。
@@ -46,7 +46,7 @@ function request(launch, path, options = {}) {
 }
 
 /**
- * 读取 DSH 插件列表（pluginInventory/list）中的 dshremote 一行。
+ * 读取 DSH 插件列表（pluginInventory/list）中的 kite 一行。
  * @param {URL} launch
  * @returns {Promise<{ entry?: { moduleName: string, enabled: boolean, fiberPhase: string | null, diagnostic?: string }, error?: string }>}
  */
@@ -65,8 +65,8 @@ async function readEntry(launch) {
   if (!result?.ok) return { error: `${endpoint} 调用失败：${JSON.stringify(result?.error)}` }
   /** @type {{ moduleName: string, enabled: boolean, fiberPhase: string | null, diagnostic?: string }[]} */
   const entries = result.value.entries
-  const entry = entries.find((e) => e.moduleName === 'dshremote')
-  return entry ? { entry } : { error: 'DSH 的插件列表中没有 dshremote' }
+  const entry = entries.find((e) => e.moduleName === 'kite')
+  return entry ? { entry } : { error: 'DSH 的插件列表中没有 kite' }
 }
 
 /** @returns {Promise<{ ok: boolean, detail: string, phase?: string | null }>} */
@@ -83,7 +83,7 @@ async function checkLoaded(/** @type {URL} */ launch) {
  * @returns {Promise<{ ok: boolean, detail: string }>}
  */
 async function checkLanInfo(dshHome) {
-  const certPath = join(dshHome, 'dshremote', CERT_FILE)
+  const certPath = join(dshHome, 'kite', CERT_FILE)
   // 插件在后台启动服务，稍等片刻
   for (let attempt = 0; attempt < 30; attempt++) {
     try {
@@ -109,7 +109,7 @@ async function checkLanInfo(dshHome) {
  * @returns {Promise<{ ok: boolean, detail: string }>}
  */
 async function checkAdminPage(dshHome) {
-  const fingerprint = spkiFingerprint(readFileSync(join(dshHome, 'dshremote', CERT_FILE), 'utf8'))
+  const fingerprint = spkiFingerprint(readFileSync(join(dshHome, 'kite', CERT_FILE), 'utf8'))
   const base = new URL(`http://127.0.0.1:${ports.admin}/?token=x`)
   try {
     const page = /** @type {{ status: number, body: string }} */ (await request(base, '/'))
@@ -200,9 +200,9 @@ async function withPortHint(result, port, host) {
  * @returns {{ ok: boolean, detail: string }}
  */
 function checkInstalledFromPackage(dshHome) {
-  const installed = join(dshHome, 'profiles', 'web', 'node_modules', 'dshremote')
-  if (!existsSync(join(installed, 'package.json'))) return { ok: false, detail: `profile 中没有 dshremote：${installed}` }
-  if (lstatSync(installed).isSymbolicLink()) return { ok: false, detail: 'profile 中的 dshremote 是符号链接，不是安装包的副本' }
+  const installed = join(dshHome, 'profiles', 'web', 'node_modules', 'kite')
+  if (!existsSync(join(installed, 'package.json'))) return { ok: false, detail: `profile 中没有 kite：${installed}` }
+  if (lstatSync(installed).isSymbolicLink()) return { ok: false, detail: 'profile 中的 kite 是符号链接，不是安装包的副本' }
   const version = JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8')).version
   const expected = JSON.parse(readFileSync(join(PLUGIN_DIR, 'package.json'), 'utf8')).version
   if (version !== expected) return { ok: false, detail: `装进去的版本是 ${version}，源码中是 ${expected}` }

@@ -23,7 +23,7 @@ const FINGERPRINT = 'AbCdEfGh1234567890abcdefghijklmnopqrstuvwxy'
 let env
 
 beforeEach(async () => {
-  const home = await mkdtemp(join(tmpdir(), 'dshremote-admin-'))
+  const home = await mkdtemp(join(tmpdir(), 'kite-admin-'))
   const storage = await openStorage({ dshHome: home })
   const codes = new PairingCodes()
   const devices = await DeviceRegistry.open(storage)
@@ -216,7 +216,7 @@ test('锁定状态显示在页面上；重新生成配对码可解除', async ()
 test('配对二维码内容符合 protocol.md 2.1', () => {
   const uri = buildPairingUri({ host: '192.168.1.20', port: 3190, fingerprint: FINGERPRINT, code: 'K7M2Q9XP', name: '我的 电脑&x' })
   const parsed = new URL(uri)
-  assert.equal(parsed.protocol, 'dshremote:')
+  assert.equal(parsed.protocol, 'kite:')
   assert.equal(parsed.searchParams.get('v'), '1')
   assert.equal(parsed.searchParams.get('h'), '192.168.1.20')
   assert.equal(parsed.searchParams.get('p'), '3190')

@@ -40,7 +40,7 @@ test('支持范围：基线、之后的 rc 和正式版在内；更早的版本�
  * @param {(root: string) => void | Promise<void>} fn
  */
 async function withTree(files, fn) {
-  const root = await mkdtemp(join(tmpdir(), 'dshremote-versions-'))
+  const root = await mkdtemp(join(tmpdir(), 'kite-versions-'))
   try {
     for (const [rel, content] of Object.entries(files)) {
       const path = join(root, ...rel.split('/'))

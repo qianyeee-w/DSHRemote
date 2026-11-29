@@ -73,7 +73,7 @@ export function attachStream({ server, devices, hub, audit, pingIntervalMs = PIN
   const onUpgrade = (req, socket, head) => {
     socket.on('error', () => socket.destroy())
     let path
-    try { path = new URL(req.url ?? '/', 'https://dshremote.invalid').pathname } catch { path = '' }
+    try { path = new URL(req.url ?? '/', 'https://kite.invalid').pathname } catch { path = '' }
     if (path !== STREAM_PATH) { rejectUpgrade(socket, 404, 'NOT_FOUND', '接口不存在'); return }
     if (req.headers.origin !== undefined) { rejectUpgrade(socket, 403, 'BAD_REQUEST', '不接受来自网页的连接'); return }
     const device = devices.authenticate(bearerToken(req))

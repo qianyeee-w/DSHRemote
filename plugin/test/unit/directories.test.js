@@ -9,7 +9,7 @@ import { Facade, FacadeError } from '../../src/dsh/facade.js'
 
 /** @param {import('node:test').TestContext} t */
 async function temporary(t) {
-  const root = await mkdtemp(join(tmpdir(), 'dshremote-projects-'))
+  const root = await mkdtemp(join(tmpdir(), 'kite-projects-'))
   t.after(() => rm(root, { recursive: true, force: true }))
   return realpath(root)
 }

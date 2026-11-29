@@ -13,12 +13,12 @@ import {
 
 const DAY = 24 * 60 * 60 * 1000
 const key = generatePrivateKeyPem()
-const certPem = issueSelfSignedCertificate(key, { commonName: 'DSHRemote test' })
+const certPem = issueSelfSignedCertificate(key, { commonName: 'Kite test' })
 const cert = new X509Certificate(certPem)
 
 test('证书能被 Node 解析，字段正确', () => {
-  assert.equal(cert.subject, 'CN=DSHRemote test')
-  assert.equal(cert.issuer, 'CN=DSHRemote test')
+  assert.equal(cert.subject, 'CN=Kite test')
+  assert.equal(cert.issuer, 'CN=Kite test')
   assert.equal(cert.ca, false)
   assert.deepEqual(cert.keyUsage, ['1.3.6.1.5.5.7.3.1']) // extKeyUsage: serverAuth
   assert.equal(cert.publicKey.asymmetricKeyType, 'ec')
@@ -43,7 +43,7 @@ test('序列号是正数且每次不同', () => {
 
 test('openssl 也能解析并认可这张证书（有 openssl 时才运行）', (t) => {
   try { execFileSync('openssl', ['version'], { stdio: 'ignore' }) } catch { t.skip('没有 openssl'); return }
-  const dir = mkdtempSync(join(tmpdir(), 'dshremote-cert-'))
+  const dir = mkdtempSync(join(tmpdir(), 'kite-cert-'))
   try {
     const file = join(dir, 'cert.pem')
     writeFileSync(file, certPem)

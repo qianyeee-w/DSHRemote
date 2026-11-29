@@ -6,9 +6,9 @@ Kotlin + Jetpack Compose。先读根目录的 `AGENTS.md`，M2 的实施方案�
 
 ## 基线（ADR 0004、0011）
 
-applicationId `io.github.qianyeeew.dshremote`（debug 包为 `io.github.qianyeeew.dshremote.debug`，应用名「DSHRemote 调试」，可以和 release 包同时安装）；minSdk 26；compileSdk 37（SDK 包 `platforms;android-37.0`）；targetSdk 35；用 JDK 21 构建，编译目标 Java 17。依赖版本全部固定在 `gradle/libs.versions.toml`。
+applicationId `io.github.qianyeeew.kite`（debug 包为 `io.github.qianyeeew.kite.debug`，应用名「Kite 调试」，可以和 release 包同时安装）；minSdk 26；compileSdk 37（SDK 包 `platforms;android-37.0`）；targetSdk 35；用 JDK 21 构建，编译目标 Java 17。依赖版本全部固定在 `gradle/libs.versions.toml`。
 
-**版本号和签名（ADR 0012）**：版本号只在 `gradle.properties` 的 `dshremote.version` 中定义（App 和插件共用），versionCode 由它算出（`VersionTest` 检查公式）。release 包只能用正式发布密钥签名，签名信息只从环境变量 `DSHREMOTE_KEYSTORE`、`DSHREMOTE_KEYSTORE_PASSWORD`、`DSHREMOTE_KEY_ALIAS` 读取，缺少时 `assembleRelease` 直接失败。密钥由用户运行 `scripts/create-release-key.sh` 生成，**agent 不要运行这个脚本，也不要接触密钥和密码**；证书指纹在 `release-cert.sha256`。不开启 R8。
+**版本号和签名（ADR 0012）**：版本号只在 `gradle.properties` 的 `kite.version` 中定义（App 和插件共用），versionCode 由它算出（`VersionTest` 检查公式）。release 包只能用正式发布密钥签名，签名信息只从环境变量 `KITE_KEYSTORE`、`KITE_KEYSTORE_PASSWORD`、`KITE_KEY_ALIAS` 读取，缺少时 `assembleRelease` 直接失败。密钥由用户运行 `scripts/create-release-key.sh` 生成，**agent 不要运行这个脚本，也不要接触密钥和密码**；证书指纹在 `release-cert.sha256`。不开启 R8。
 
 ## 命令
 
@@ -20,7 +20,7 @@ cd android
 ./gradlew connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
                                    # 在已连接、已解锁的真机上跑测试（只在本地跑）：src/sharedTest 的证书校验测试、androidTest 的 Keystore 测试和界面测试。
                                    # 不加这个参数时，跑完会卸载 App，手机上的配对也跟着丢失
-./gradlew connectedDebugAndroidTest -Pdshremote.debugApplicationIdSuffix=.projecttest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
+./gradlew connectedDebugAndroidTest -Pkite.debugApplicationIdSuffix=.projecttest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
                                    # 手机已有其他签名的 .debug 包时，用隔离包名测试，不覆盖原 App
 ./gradlew devServerTest            # 对插件的 dev-server 跑集成测试（只在本地跑）：先在 plugin/ 下 npm run dev-server。会重启 dev-server 中的 DSH
 ```
@@ -30,7 +30,7 @@ cd android
 - lint 把警告也当成错误（`warningsAsErrors`）。关掉的检查写在 `app/build.gradle.kts` 和 `app/lint.xml` 中，每一项都注明了原因；不要为了让构建通过而随手关闭检查。
 - ktlint 的规则在 `android/.editorconfig`（`ktlint_official` 风格，Compose 函数允许大写开头）。
 - JVM 单元测试在运行时使用同版本的 `datastore-core-jvm`，避免 Android 存储后端在 Windows 的 mockable android.jar 中走不支持覆盖文件的 `renameTo`。APK 和真机测试仍使用 Android 后端；不要通过跳过存储测试来处理平台差异。
-- 调试包默认后缀仍为 `.debug`。手机上已有其他签名的调试包时，可通过 `dshremote.debugApplicationIdSuffix` 指定隔离后缀（例如 `.projecttest`），真机测试不会替换原包。
+- 调试包默认后缀仍为 `.debug`。手机上已有其他签名的调试包时，可通过 `kite.debugApplicationIdSuffix` 指定隔离后缀（例如 `.projecttest`），真机测试不会替换原包。
 
 **提交前**：`test`、`lint ktlintCheck`、`assembleDebug` 必须通过；改了 `data/api/` 或之后的实时连接时，还要启动 dev-server 跑 `devServerTest`；改了证书校验（`data/net/`）、界面、Keystore 或前台服务时，还要在真机上跑 `connectedDebugAndroidTest`。
 
@@ -55,7 +55,7 @@ cd android
 ## 目录（计划）
 
 ```
-android/app/src/main/java/io/github/qianyeeew/dshremote/
+android/app/src/main/java/io/github/qianyeeew/kite/
 ├── data/
 │   ├── net/        # 唯一的证书校验点（T3 已完成）：Fingerprint、PinnedTls（两道检查）、ClientFactory、PairingProbe
 │   ├── host/       # （T4 已完成）Host、HostAddress、DeviceToken、PairUri（二维码解析）、SecretBox（Keystore AES-GCM）、HostRepository
@@ -71,7 +71,7 @@ android/app/src/main/java/io/github/qianyeeew/dshremote/
 ├── ui/             # 各页面。AppNavigation（路由）、hosts/（主机列表、主机管理）、pairing/（扫码、手动输入、指纹核对）、
 │                   # sessions/（会话列表、新建会话）、chat/（会话详情：消息、Markdown、输入框、模型和权限模式、用量、计划条和计划页）、
 │                   # attention/（审批和提问的面板、独立处理页面、AttentionHandler）、settings/（电脑与设置、后台运行提示）、common/（通用组件）
-├── DshRemoteApp.kt # Application：AppContainer 手动创建 HostRepository、ConnectionManager、PairingService，注册 NetworkMonitor
+├── KiteApp.kt # Application：AppContainer 手动创建 HostRepository、ConnectionManager、PairingService，注册 NetworkMonitor
 └── MainActivity.kt # 唯一的 Activity；可见时（onStart 到 onStop）持有 ConnectionManager.hold()
 ```
 

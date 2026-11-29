@@ -10,7 +10,7 @@ const IS_WINDOWS = process.platform === 'win32'
 
 /** @param {(home: string) => Promise<void>} fn */
 async function withHome(fn) {
-  const home = await mkdtemp(join(tmpdir(), 'dshremote-storage-'))
+  const home = await mkdtemp(join(tmpdir(), 'kite-storage-'))
   try { await fn(home) } finally { await rm(home, { recursive: true, force: true }) }
 }
 
@@ -20,10 +20,10 @@ test('resolveDshHome：优先使用 DSH_HOME，否则为 ~/.dsh', () => {
   assert.equal(resolveDshHome({ DSH_HOME: '  ' }), join(homedir(), '.dsh'))
 })
 
-test('状态目录位于 <DSH_HOME>/dshremote', async () => {
+test('状态目录位于 <DSH_HOME>/kite', async () => {
   await withHome(async (home) => {
     const storage = await openStorage({ dshHome: home })
-    assert.equal(storage.dir, join(home, 'dshremote'))
+    assert.equal(storage.dir, join(home, 'kite'))
     assert.ok((await stat(storage.dir)).isDirectory())
   })
 })
@@ -101,8 +101,8 @@ test('不能写入无法序列化的值', async () => {
 
 test('POSIX：目录权限 0700，文件权限 0600（即使目录原先权限更宽）', { skip: IS_WINDOWS }, async () => {
   await withHome(async (home) => {
-    await mkdir(join(home, 'dshremote'), { mode: 0o755 })
-    await chmod(join(home, 'dshremote'), 0o755)
+    await mkdir(join(home, 'kite'), { mode: 0o755 })
+    await chmod(join(home, 'kite'), 0o755)
     const storage = await openStorage({ dshHome: home })
     assert.equal((await stat(storage.dir)).mode & 0o777, 0o700)
     await storage.writeJson('devices.json', {})

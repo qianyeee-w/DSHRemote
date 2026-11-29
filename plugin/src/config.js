@@ -30,7 +30,7 @@ const KNOWN_KEYS = new Set(Object.keys(DEFAULT_CONFIG))
 export class ConfigError extends Error {
   /** @param {string} message */
   constructor(message) {
-    super(`dshremote 配置错误：${message}`)
+    super(`kite 配置错误：${message}`)
     this.name = 'ConfigError'
   }
 }

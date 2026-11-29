@@ -25,7 +25,7 @@ const HOST = '127.0.0.1'
 let env
 
 beforeEach(async () => {
-  const home = await mkdtemp(join(tmpdir(), 'dshremote-pair-'))
+  const home = await mkdtemp(join(tmpdir(), 'kite-pair-'))
   const storage = await openStorage({ dshHome: home })
   const codes = new PairingCodes()
   const devices = await DeviceRegistry.open(storage)
@@ -167,7 +167,7 @@ test('【安全】审计记录和磁盘上都没有 token 和配对码', async (
   assert.ok(!serialized.includes(code))
   assert.ok(!serialized.includes('WRONGWRO'))
   assert.deepEqual(env.audit.map((a) => a.event), ['pair.rejected', 'pair.accepted'])
-  const raw = await readFile(join(env.home, 'dshremote', 'devices.json'), 'utf8')
+  const raw = await readFile(join(env.home, 'kite', 'devices.json'), 'utf8')
   assert.ok(!raw.includes(token))
 })
 

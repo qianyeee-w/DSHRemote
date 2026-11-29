@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "DSHRemote"
+rootProject.name = "Kite"
 include(":app")

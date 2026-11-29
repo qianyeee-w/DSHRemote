@@ -1,4 +1,4 @@
-# DSHRemote — Agent 指南
+# Kite — Agent 指南
 
 用 Android 手机通过**局域网**安全地操控电脑上的 DeepSeek Harness（DSH）：看会话、发消息、处理审批和提问、收通知。
 
@@ -39,7 +39,7 @@ Android App ──HTTPS / WSS（证书指纹固定 + 设备 token）──> 电�
 - DSH：`0.2.2-rc.1`（Session V3）。只使用 DSH 的公开服务接口，**不修改 DSH 的内部字段**。
 - Node：≥ 20。
 - 插件运行平台：Windows、Linux。v1 不适配 macOS。
-- Android：minSdk 26（Android 8.0），compileSdk 37，targetSdk 35，applicationId `io.github.qianyeeew.dshremote`（debug 包加后缀 `.debug`，ADR 0012），Kotlin + Jetpack Compose（ADR 0004、0011）。
+- Android：minSdk 26（Android 8.0），compileSdk 37，targetSdk 35，applicationId `io.github.qianyeeew.kite`（ADR 0015；debug 包加后缀 `.debug`，ADR 0012），Kotlin + Jetpack Compose（ADR 0004、0011）。
 
 升级任何基线版本都要单独提交，并在 `docs/decisions/` 中记录。
 
@@ -79,4 +79,4 @@ Android App ──HTTPS / WSS（证书指纹固定 + 设备 token）──> 电�
 
 P2P/NAT 穿透、Noise 协议、云推送（FCM）、iOS、插件适配 macOS、远程终端、文件写入、插件管理、主题系统。即使看起来顺手，也不要做。
 
-下一阶段已确定要做（ADR 0015–0017）：改名为 Kite、自建中继（只做中继，不做 IPv6 直连和打洞）、独立常驻程序 host 支持 Antigravity 和 Claude Code。动手顺序见 `docs/status.md`。
+下一阶段已确定要做（ADR 0015–0017）：改名为 Kite（已完成）、自建中继（只做中继，不做 IPv6 直连和打洞）、独立常驻程序 host 支持 Antigravity 和 Claude Code。动手顺序见 `docs/status.md`。

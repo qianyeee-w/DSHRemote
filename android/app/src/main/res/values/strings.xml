@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">DSHRemote</string>
+    <string name="app_name">Kite</string>
 
     <!-- 通用 -->
     <string name="action_back">返回</string>
@@ -49,7 +49,7 @@
     <string name="host_remove_link">移除这台电脑</string>
     <string name="host_address_delete">删除这个地址</string>
     <string name="no_hosts_title">还没有配对电脑</string>
-    <string name="no_hosts_body">在电脑的 DSH 里打开 DSHRemote 配对页，然后扫码配对。</string>
+    <string name="no_hosts_body">在电脑的 DSH 里打开 Kite 配对页，然后扫码配对。</string>
     <string name="status_online">在线</string>
     <string name="status_connecting">连接中</string>
     <string name="status_stopped">未连接</string>
@@ -98,7 +98,7 @@
     <!-- 配对 -->
     <string name="repair_title">重新配对</string>
     <string name="pair_scan_hint">在电脑上打开配对页（http://127.0.0.1:3191），点「生成配对码」，然后扫描页面上的二维码。</string>
-    <string name="pair_scan_invalid">这不是 DSHRemote 的配对二维码</string>
+    <string name="pair_scan_invalid">这不是 Kite 的配对二维码</string>
     <string name="pair_scan_switch_manual">扫不了码？手动输入</string>
     <string name="pair_camera_needed">扫码需要相机权限。</string>
     <string name="pair_camera_grant">允许使用相机</string>
@@ -117,7 +117,7 @@
     <string name="pair_manual_next">下一步：核对指纹</string>
     <string name="pair_probe_unreachable">连不上这个地址。请确认手机和电脑在同一网络、地址和端口正确，并且电脑的防火墙放行了这个端口。</string>
     <string name="pair_probe_timeout">连接超时。请确认地址和端口正确，并且电脑的防火墙放行了这个端口。</string>
-    <string name="pair_probe_not_tls">这个地址上的服务不是 DSHRemote 插件。请检查端口。</string>
+    <string name="pair_probe_not_tls">这个地址上的服务不是 Kite 插件。请检查端口。</string>
     <string name="pair_probing">正在连接 %1$s……</string>
     <string name="pair_confirm_title">核对证书指纹</string>
     <string name="pair_confirm_body">请确认下面 8 个字符和电脑配对页上「证书指纹」加粗的前 8 位完全一致：</string>
@@ -359,11 +359,11 @@
     <string name="settings_permission_grant">允许通知</string>
     <string name="settings_permission_open">打开通知设置</string>
     <string name="settings_battery_ok">已关闭电池优化。</string>
-    <string name="settings_battery_needed">电池优化可能会在锁屏后断开连接，收不到通知。请在系统设置中把 DSHRemote 设为「不优化」。</string>
+    <string name="settings_battery_needed">电池优化可能会在锁屏后断开连接，收不到通知。请在系统设置中把 Kite 设为「不优化」。</string>
     <string name="settings_battery_open">打开电池优化设置</string>
-    <string name="settings_vendor_hint">小米、红米等手机还需要：在「设置 → 应用设置 → 应用管理 → DSHRemote」中打开「自启动」，并把「省电策略」设为「无限制」。其他品牌的手机也有类似的设置。</string>
+    <string name="settings_vendor_hint">小米、红米等手机还需要：在「设置 → 应用设置 → 应用管理 → Kite」中打开「自启动」，并把「省电策略」设为「无限制」。其他品牌的手机也有类似的设置。</string>
     <string name="settings_app_details">打开 App 的系统设置</string>
-    <string name="background_hint">为了锁屏后也能收到通知，请关闭 DSHRemote 的电池优化。</string>
+    <string name="background_hint">为了锁屏后也能收到通知，请关闭 Kite 的电池优化。</string>
     <string name="background_hint_go">去设置</string>
     <string name="background_hint_dismiss">不再提示</string>
     <string name="project_create">创建项目</string>

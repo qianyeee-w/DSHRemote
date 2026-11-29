@@ -7,7 +7,7 @@
 ## 1. 传输
 
 - 插件在局域网端口（默认 `3190`）上**只提供 TLS**（HTTPS / WSS），不提供明文 HTTP。
-- 证书：插件首次运行时生成 ECDSA P-256 密钥和自签名证书，保存为 `<DSH_HOME>/dshremote/tls-key.pem` 和 `tls-cert.pem`。
+- 证书：插件首次运行时生成 ECDSA P-256 密钥和自签名证书，保存为 `<DSH_HOME>/kite/tls-key.pem` 和 `tls-cert.pem`。
   - 证书有效期 10 年，到期前 30 天内自动用**同一把私钥**重新签发；证书损坏或与私钥不匹配时也会重新签发。这几种情况下指纹都不变。
   - TLS 版本：只接受 TLS 1.2 及以上。
 - **指纹**：证书公钥（SubjectPublicKeyInfo，DER 编码）的 SHA-256，用 base64url 编码，不加填充。
@@ -20,7 +20,7 @@
 ### 2.1 二维码
 
 ```
-dshremote://pair?v=1&h=<地址>&p=<端口>&fp=<指纹>&c=<配对码>&n=<电脑名>
+kite://pair?v=1&h=<地址>&p=<端口>&fp=<指纹>&c=<配对码>&n=<电脑名>
 ```
 
 | 字段 | 说明 |

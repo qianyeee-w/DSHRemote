@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * 插件状态文件的读写，统一放在 <DSH_HOME>/dshremote/ 下。
+ * 插件状态文件的读写，统一放在 <DSH_HOME>/kite/ 下。
  *
  * - 原子写入：先写同目录下的临时文件并 fsync，再 rename 覆盖目标。中途崩溃时，
  *   目标文件要么是旧内容、要么是新内容，不会出现写了一半的文件。
@@ -85,7 +85,7 @@ async function fsyncDir(/** @type {string} */ dir) {
  * @returns {Promise<Storage>}
  */
 export async function openStorage(options = {}) {
-  const dir = join(options.dshHome ?? resolveDshHome(), 'dshremote')
+  const dir = join(options.dshHome ?? resolveDshHome(), 'kite')
   await mkdir(dir, { recursive: true, mode: DIR_MODE })
   if (!IS_WINDOWS) await chmod(dir, DIR_MODE) // 目录已存在时，mkdir 不会修改权限
 

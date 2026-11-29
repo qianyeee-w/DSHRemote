@@ -18,7 +18,7 @@ export function escapeHtml(value) {
  */
 export function buildPairingUri(p) {
   const params = new URLSearchParams({ v: '1', h: p.host, p: String(p.port), fp: p.fingerprint, c: p.code, n: p.name })
-  return `dshremote://pair?${params.toString()}`
+  return `kite://pair?${params.toString()}`
 }
 
 /** @param {string} text */
@@ -82,7 +82,7 @@ export function renderAdminPage(v) {
   } else if (v.pairing.code && v.selectedAddress) {
     const uri = buildPairingUri({ host: v.selectedAddress, port: v.lanPort, fingerprint: v.fingerprint, code: v.pairing.code, name: v.hostName })
     pairingSection = `<div class="qr">${qrSvg(uri)}</div>
-      <p>用 DSHRemote App 扫描二维码。扫不了码时，在 App 中手动输入：</p>
+      <p>用 Kite App 扫描二维码。扫不了码时，在 App 中手动输入：</p>
       <table class="manual">
         <tr><th>地址</th><td class="mono">${escapeHtml(v.selectedAddress)}</td></tr>
         <tr><th>端口</th><td class="mono">${escapeHtml(v.lanPort)}</td></tr>
@@ -122,7 +122,7 @@ export function renderAdminPage(v) {
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 ${refresh}
-<title>DSHRemote 配对</title>
+<title>Kite 配对</title>
 <style>
   body{font-family:system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;max-width:720px;margin:32px auto;padding:0 20px;color:#1f2328;line-height:1.6}
   h1{font-size:22px} h2{font-size:17px;margin-top:32px;border-bottom:1px solid #d0d7de;padding-bottom:4px}
@@ -136,7 +136,7 @@ ${refresh}
   .notice{background:#ddf4ff;border:1px solid #54aeff;border-radius:6px;padding:8px 12px}
   .fp{font-size:14px;word-break:break-all}
 </style></head><body>
-<h1>DSHRemote · 手机配对</h1>
+<h1>Kite · 手机配对</h1>
 ${v.notice ? `<p class="notice">${escapeHtml(v.notice)}</p>` : ''}
 <h2>配对新手机</h2>
 ${addressChooser}

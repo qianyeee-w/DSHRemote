@@ -12,7 +12,7 @@ import { DSH_BASELINE_VERSION, SUPPORTED_DSH_RANGE } from '../../src/dsh/version
 const pkg = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'))
 
 test('插件导出 name / inject / apply', () => {
-  assert.equal(plugin.name, 'dshremote')
+  assert.equal(plugin.name, 'kite')
   assert.deepEqual(plugin.inject, ['webServer', 'connection'])
   assert.equal(typeof plugin.apply, 'function')
 })
@@ -49,7 +49,7 @@ test('enabled: false 时不注册任何生命周期', async () => {
 })
 
 test('默认启用：注册一个生命周期，打开状态目录，卸载函数可调用', async () => {
-  const home = await mkdtemp(join(tmpdir(), 'dshremote-skeleton-'))
+  const home = await mkdtemp(join(tmpdir(), 'kite-skeleton-'))
   const previous = process.env.DSH_HOME
   process.env.DSH_HOME = home
   try {
@@ -65,8 +65,8 @@ test('默认启用：注册一个生命周期，打开状态目录，卸载函�
     await plugin.apply(ctx, { enabled: true, lanBind: '127.0.0.1', lanPort, adminPort: lanPort + 1, openAdminOnFirstRun: false })
     assert.ok(pending, '应当注册生命周期')
     const dispose = await pending
-    assert.ok((await stat(join(home, 'dshremote'))).isDirectory())
-    assert.ok((await stat(join(home, 'dshremote', 'tls-cert.pem'))).isFile())
+    assert.ok((await stat(join(home, 'kite'))).isDirectory())
+    assert.ok((await stat(join(home, 'kite', 'tls-cert.pem'))).isFile())
     assert.equal(typeof dispose, 'function')
     await dispose()
   } finally {
@@ -118,7 +118,7 @@ function isFree(port) {
 
 /** @param {(home: string) => Promise<void>} fn */
 async function withHome(fn) {
-  const home = await mkdtemp(join(tmpdir(), 'dshremote-skeleton-'))
+  const home = await mkdtemp(join(tmpdir(), 'kite-skeleton-'))
   const previous = process.env.DSH_HOME
   process.env.DSH_HOME = home
   try {

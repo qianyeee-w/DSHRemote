@@ -5,7 +5,7 @@
  */
 
 /** release 包的 applicationId（debug 包另加 .debug 后缀） */
-export const APPLICATION_ID = 'io.github.qianyeeew.dshremote'
+export const APPLICATION_ID = 'io.github.qianyeeew.kite'
 
 /** 和 android/app/build.gradle.kts 的 releaseVersionCode 使用同一个正则 */
 const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d?)\.(0|[1-9]\d?)(?:-rc\.([1-9]\d?))?$/
@@ -32,10 +32,10 @@ export function versionCode(version) {
   return v.major * 1_000_000 + v.minor * 10_000 + v.patch * 100 + (v.rc ?? 99)
 }
 
-/** 从 android/gradle.properties 的内容中读出 dshremote.version。 @param {string} text */
+/** 从 android/gradle.properties 的内容中读出 kite.version。 @param {string} text */
 export function readGradleVersion(text) {
-  const m = /^dshremote\.version=(.*)$/m.exec(text)
-  if (!m) throw new Error('android/gradle.properties 中没有 dshremote.version')
+  const m = /^kite\.version=(.*)$/m.exec(text)
+  if (!m) throw new Error('android/gradle.properties 中没有 kite.version')
   return (m[1] ?? '').trim()
 }
 
@@ -55,13 +55,13 @@ export function checkVersions(sources) {
 }
 
 /**
- * 修改 gradle.properties 中的 dshremote.version。
+ * 修改 gradle.properties 中的 kite.version。
  * @param {string} text @param {string} version
  */
 export function setGradleVersion(text, version) {
   parseVersion(version)
   readGradleVersion(text)
-  return text.replace(/^dshremote\.version=.*$/m, `dshremote.version=${version}`)
+  return text.replace(/^kite\.version=.*$/m, `kite.version=${version}`)
 }
 
 /**

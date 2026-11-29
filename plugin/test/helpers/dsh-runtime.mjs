@@ -7,7 +7,7 @@
  *   DSH_VERSION      要测试的 DSH 版本，默认为基线版本（src/dsh/versions.js）
  *   DSH_BIN          已安装的 DSH 的 JS 入口，设置后不再安装
  *   DSH_INSTALL_DIR  DSH 的安装目录，已有同版本时直接复用（CI 用它做缓存）
- *   DSHREMOTE_PLUGIN_PACKAGE  插件安装包（npm run pack 生成的 .tgz）的路径。设置后用它安装插件（离线，
+ *   KITE_PLUGIN_PACKAGE  插件安装包（npm run pack 生成的 .tgz）的路径。设置后用它安装插件（离线，
  *                    验证运行时依赖确实打包在里面），不再链接源码目录
  *
  * 跨平台：一律用 node 直接运行 DSH 的 JS 入口，不依赖 shell 和 .cmd 包装。
@@ -23,7 +23,7 @@ import { DSH_BASELINE_VERSION } from '../../src/dsh/versions.js'
 export const PLUGIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 export const DSH_VERSION = process.env.DSH_VERSION || DSH_BASELINE_VERSION
 /** 要安装的插件：安装包的绝对路径，或者源码目录 */
-export const PLUGIN_SOURCE = process.env.DSHREMOTE_PLUGIN_PACKAGE ? resolve(process.env.DSHREMOTE_PLUGIN_PACKAGE) : PLUGIN_DIR
+export const PLUGIN_SOURCE = process.env.KITE_PLUGIN_PACKAGE ? resolve(process.env.KITE_PLUGIN_PACKAGE) : PLUGIN_DIR
 const STARTUP_TIMEOUT_MS = 120_000
 
 /** @param {string} message */
@@ -120,7 +120,7 @@ function isolateWorkspaceRepo(workspace) {
 }
 
 /** 持久目录中记录「插件已经装进 web profile」的标记文件 */
-const PLUGIN_INSTALLED_MARKER = '.dshremote-plugin-installed'
+const PLUGIN_INSTALLED_MARKER = '.kite-plugin-installed'
 
 /**
  * 创建临时 DSH_HOME，可选地装入插件，启动 `dsh web --port 0`。
@@ -133,7 +133,7 @@ const PLUGIN_INSTALLED_MARKER = '.dshremote-plugin-installed'
 export async function startDshWeb(options) {
   assertPnpm()
   const persistent = options.persistentDir !== undefined
-  const work = options.persistentDir ?? options.reuse ?? mkdtempSync(join(tmpdir(), 'dshremote-rt-'))
+  const work = options.persistentDir ?? options.reuse ?? mkdtempSync(join(tmpdir(), 'kite-rt-'))
   const dshHome = join(work, 'home')
   const workspace = join(work, 'workspace')
   if (persistent) {
@@ -173,7 +173,7 @@ export async function startDshWeb(options) {
     }
     if (writeConfig && options.pluginConfig) {
       // DSH 会整行替换 config，所以要写全
-      const lines = ['- id: dshremote', '  name: dshremote', '  config:', ...Object.entries(options.pluginConfig).map(([k, v]) => `    ${k}: ${v}`)]
+      const lines = ['- id: kite', '  name: kite', '  config:', ...Object.entries(options.pluginConfig).map(([k, v]) => `    ${k}: ${v}`)]
       writeFileSync(join(dshHome, 'profiles', 'web', 'cordis.patch.yml'), `${lines.join('\n')}\n`)
     }
     log('启动 dsh web --port 0 ...')

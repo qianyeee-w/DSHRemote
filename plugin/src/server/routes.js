@@ -389,7 +389,7 @@ export function createRouter(ctx, options = {}) {
   return (req, res) => {
     let url
     try {
-      url = new URL(req.url ?? '/', 'https://dshremote.invalid')
+      url = new URL(req.url ?? '/', 'https://kite.invalid')
     } catch {
       sendError(res, 400, 'BAD_REQUEST', '请求路径无效')
       return

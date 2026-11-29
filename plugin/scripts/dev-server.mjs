@@ -20,7 +20,7 @@
  *
  * 前台运行时也可以直接按键：p 生成配对码 · d 列出设备 · r 重启 DSH · q 退出。
  *
- * 数据目录（--home，默认 ~/.cache/dshremote-dev，可用 DSHREMOTE_DEV_HOME 指定）里保存 DSH_HOME、证书和已配对的设备，
+ * 数据目录（--home，默认 ~/.cache/kite-dev，可用 KITE_DEV_HOME 指定）里保存 DSH_HOME、证书和已配对的设备，
  * 重启后指纹不变，手机不需要重新配对。删除这个目录就会换一个新指纹。
  * DSH 默认安装在数据目录的 dsh/ 下；设置 DSH_INSTALL_DIR 可以复用已经下载的 DSH。
  *
@@ -159,7 +159,7 @@ async function adminPost(adminPort, action, fields = {}) {
  * @returns {Promise<string | undefined>}
  */
 async function waitReady(dshHome, adminPort, cancelled) {
-  const certFile = join(dshHome, 'dshremote', CERT_FILE)
+  const certFile = join(dshHome, 'kite', CERT_FILE)
   const end = Date.now() + READY_TIMEOUT_MS
   while (Date.now() < end) {
     if (cancelled()) return undefined
@@ -192,7 +192,7 @@ const KEYWORDS = [
 function printBanner(home, state) {
   const addresses = lanAddresses(state.bind)
   say('')
-  say(`DSHRemote dev-server 已启动：DSH ${state.dshVersion} + 插件 + 假模型`)
+  say(`Kite dev-server 已启动：DSH ${state.dshVersion} + 插件 + 假模型`)
   say(`  App 连接地址：${addresses.length ? addresses.map((a) => `${a.address}:${state.lanPort}`).join('  ') : `（没有找到局域网地址）端口 ${state.lanPort}`}`)
   say(`  证书指纹：    ${groupFingerprint(state.fingerprint)}`)
   say(`                手动配对时核对前 8 位：${state.fingerprint.slice(0, 8)}`)

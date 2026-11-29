@@ -66,7 +66,7 @@ export function issueSelfSignedCertificate(privateKeyPem, options = {}) {
   const notBefore = new Date(Math.floor(now.getTime() / 1000) * 1000 - 60 * 60 * 1000)
   const notAfter = new Date(notBefore.getTime() + validityDays * DAY_MS)
 
-  const name = der.sequence(der.set(der.sequence(der.oid(OID.commonName), der.utf8String(options.commonName ?? 'DSHRemote'))))
+  const name = der.sequence(der.set(der.sequence(der.oid(OID.commonName), der.utf8String(options.commonName ?? 'Kite'))))
   const signatureAlgorithm = der.sequence(der.oid(OID.ecdsaWithSha256))
   const extensions = der.sequence(
     // basicConstraints：critical，CA:FALSE（空 SEQUENCE）

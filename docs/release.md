@@ -12,7 +12,7 @@ App 和电脑端插件共用一个版本号，一起发布（[ADR 0012](decision
   android/scripts/create-release-key.sh [密钥保存目录]    # 默认 ~/dshremote-release-key
   ```
 
-  需要 `keytool`、已登录且有本仓库写权限的 `gh`、`sha256sum`、`base64`。脚本会生成 PKCS12 密钥（RSA 4096，30 年，别名 `dshremote`），上传三个 Secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`，并把证书的 SHA-256 指纹写进 `android/release-cert.sha256`（公开信息，要提交）。
+  需要 `keytool`、已登录且有本仓库写权限的 `gh`、`sha256sum`、`base64`。脚本会生成 PKCS12 密钥（RSA 4096，30 年，别名 `dshremote`；改名为 Kite 后别名和默认目录都保留不变，ADR 0015），上传三个 Secrets：`ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_ALIAS`，并把证书的 SHA-256 指纹写进 `android/release-cert.sha256`（公开信息，要提交）。
 - 仓库里已经有发布密钥、本机又没有密钥文件时，脚本拒绝运行，防止换掉密钥。
 - **离线备份**：把密钥文件和密码保存在仓库和 GitHub 之外的地方（例如加密 U 盘加密码管理器）。GitHub Secrets 写入后读不回来，不能当备份。
 - 发布时 CI 检查 APK 的签名证书和 `android/release-cert.sha256` 一致，不一致就失败。
@@ -36,7 +36,7 @@ App 和电脑端插件共用一个版本号，一起发布（[ADR 0012](decision
    git push origin vX.Y.Z
    ```
 
-6. 在 Actions 页面看 `release` 工作流跑完。Release 上应有：`dshremote-X.Y.Z.apk`、`dshremote-plugin-X.Y.Z.tgz` 和两个 `.sha256` 文件。rc 版自动标为预发布。
+6. 在 Actions 页面看 `release` 工作流跑完。Release 上应有：`kite-X.Y.Z.apk`、`kite-plugin-X.Y.Z.tgz`（`v0.1.0` 及更早用旧名 `dshremote-*`） 和两个 `.sha256` 文件。rc 版自动标为预发布。
 
 **试运行**：在 Actions 页面手动触发 `release`（可以选任意分支），只构建和检查，不创建 Release；产物在这次运行的 artifacts 里保留 3 天。
 

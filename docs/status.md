@@ -1,8 +1,10 @@
 # 项目现状与交接
 
+> 项目已改名为 Kite（ADR 0015），2026-11-29 之前的记录里叫 DSHRemote。
+
 > 给新加入的 agent：读完根目录的 `AGENTS.md` 后读这一份。它记录项目做到了哪里、我们怎么协作，以及开发中踩过的坑。每完成一个阶段或做出重要决定，都要更新这份文件。
 
-最后更新：2026-11-29（发布 v0.1.0；确定下一阶段：改名 Kite、中继、多 agent，ADR 0015–0017；rc.2 走查的问题修进 rc.3；新版界面第一批 A1–A7 和第二批 B1–B6 全部完成，第三批 C1 完成，下一项 C2（图片附件）；M3 进行中：T1–T5 完成，`v0.1.0-rc.1` 已发布；新增开发优先级建议）
+最后更新：2026-11-29（改名为 Kite；发布 v0.1.0；确定下一阶段：改名 Kite、中继、多 agent，ADR 0015–0017；rc.2 走查的问题修进 rc.3；新版界面第一批 A1–A7 和第二批 B1–B6 全部完成，第三批 C1 完成，下一项 C2（图片附件）；M3 进行中：T1–T5 完成，`v0.1.0-rc.1` 已发布；新增开发优先级建议）
 
 ## 1. 进度
 
@@ -40,6 +42,8 @@
 **输入框下面一行的收起动画（2026-11-15）**：用户真机走查发现，收起键盘时输入框先落到底，再被模型、审批方式这一行顶上去。原因是这一行在键盘弹出时被移出布局，要等键盘完全收起才重新长出来。现在这一行常驻在布局里，键盘弹出时藏在键盘后面（`ui/common/KeyboardPanel.kt` 的 `TuckUnderKeyboard`：只占键盘没盖住的那一截，至少 8dp），输入框底边离屏幕底部始终是 max(整行, 键盘 + 8dp)，随键盘连续变化。会话页和首页新任务都用它。`tuckedHeight` 有 JVM 测试，没在真机上看过。
 
 **rc.2 走查和 rc.3（2026-11-23）**：用户用 rc.2 走查，报了四个问题。其中三个（首页摘要里的 Markdown、选项面板固定高度、长命令挤掉审批按钮）在 rc.2 之后已经修好（上面两段），只是没进 rc.2。第四个是新的：长按发送键看用量改成**按住浮出气泡、松手消失**（设计规格 7.11，是 6.10「原地展开」的例外）。实现在 `ui/chat/ChatComposer.kt` 的 `SendKey`（自己处理按下、按住、松开，不用 `combinedClickable`，因为它没有松手的回调）和 `ui/chat/UsageViews.kt` 的 `UsageBubble`（不抢焦点的 `Popup`，位置由 `usageBubblePosition` 算，有 JVM 测试）。读屏用户的「长按」操作打开气泡，5 秒后收起。App `test`、`lint ktlintCheck`、`assembleDebug` 本地通过；改写的两个界面测试在 `androidTest`，这次没有接手机，没有跑。四个问题一起在 rc.3 上验收，**插件也要换成 rc.3**，否则首页摘要仍带 Markdown。
+
+**改名为 Kite（2026-11-29，ADR 0015）**：`v0.1.0` 之后的第一个改动，只做改名。applicationId 和 Kotlin 包名改为 `io.github.qianyeeew.kite`；插件名 `kite`，数据目录 `<DSH_HOME>/kite/`；配对链接 `kite://pair?…`；安装包 `kite-X.Y.Z.apk`、`kite-plugin-X.Y.Z.tgz`；Gradle 属性 `kite.version`，签名环境变量 `KITE_*`。**保留不变**：签名密钥的别名 `dshremote` 和默认目录 `~/dshremote-release-key`（改了要重新生成或修改密钥），GitHub Secrets 的名字，录制样本 `plugin/test/fixtures/`，0015 之前的 ADR、调研记录和旧计划（历史记录）。升级方式：手机卸载旧 App 装新 App，DSH 里卸载旧插件装新插件，重新配对一次。下面的历史记录仍使用旧名。
 
 **发布 v0.1.0（2026-11-29）**：用户在 rc.3 上走查完毕（Windows 官方 Desktop 场景 1–7 通过，不关闭电池优化锁屏也能收到通知，结果见 [`plans/m3-release-verification.md`](plans/m3-release-verification.md)），决定发布 `v0.1.0`。T6 只写了最小版：README 快速开始和 [`release.md`](release.md)（发版手册）；`user-guide.md` 和截图改名之后再写。发布后还要验证：用 `v0.1.0` 覆盖安装 rc 版的 App 和插件，配对保留；release 包和 debug 包同时安装（M3 清单中尚未勾选）。
 

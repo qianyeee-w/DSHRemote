@@ -92,9 +92,9 @@ jobs:
       - name: assembleRelease
         working-directory: android
         env:
-          DSHREMOTE_KEYSTORE: ${{ runner.temp }}/release.p12
-          DSHREMOTE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          DSHREMOTE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KITE_KEYSTORE: ${{ runner.temp }}/release.p12
+          KITE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KITE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: ./gradlew --no-daemon --no-configuration-cache assembleRelease
       - name: 删除密钥
         if: always()
@@ -111,9 +111,9 @@ jobs:
 
       - name: 整理产物和校验和
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk "$DIST/dshremote-$VERSION.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$DIST/kite-$VERSION.apk"
           cd "$DIST"
-          for f in "dshremote-$VERSION.apk" "dshremote-plugin-$VERSION.tgz"; do
+          for f in "kite-$VERSION.apk" "kite-plugin-$VERSION.tgz"; do
             [ -f "$f" ] || { echo "::error::缺少 $f"; exit 1; }
             sha256sum "$f" > "$f.sha256"
           done
@@ -160,6 +160,6 @@ jobs:
           flag=--latest
           [ "$PRERELEASE" = true ] && flag=--prerelease
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag $flag \
-            --title "DSHRemote $VERSION" --notes-file release-notes.md \
-            "dshremote-$VERSION.apk" "dshremote-$VERSION.apk.sha256" \
-            "dshremote-plugin-$VERSION.tgz" "dshremote-plugin-$VERSION.tgz.sha256"
+            --title "Kite $VERSION" --notes-file release-notes.md \
+            "kite-$VERSION.apk" "kite-$VERSION.apk.sha256" \
+            "kite-plugin-$VERSION.tgz" "kite-plugin-$VERSION.tgz.sha256"

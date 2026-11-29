@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * DSHRemote 电脑端插件入口。
+ * Kite 电脑端插件入口。
  *
  * 只负责组装各模块和管理生命周期；具体逻辑在 src/ 下。
  * 必需的 DSH 服务只有 webServer 和 connection；模型服务 llm 是可选的，只用来读模型能否看图（见 plugin/AGENTS.md、ADR 0014）。
@@ -23,11 +23,11 @@ import { dshVersionStatus } from './src/dsh/versions.js'
 import { listenError } from './src/listen-error.js'
 import { readFileSync } from 'node:fs'
 
-export const name = 'dshremote'
+export const name = 'kite'
 export const inject = ['webServer', 'connection']
 
 /** 日志前缀，便于在 DSH 的输出中筛选。 */
-const LOG_PREFIX = '[dshremote]'
+const LOG_PREFIX = '[kite]'
 const PLUGIN_VERSION = String(JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version)
 /** 记录「是否已经自动打开过配对页」等不敏感的状态 */
 const STATE_FILE = 'state.json'
@@ -73,9 +73,9 @@ async function start(ctx, config, log) {
     const fiber = ctx.inject(['llm'], (/** @type {any} */ child) => {
       const service = child.llm
       llm = service
-      child.effect(() => () => { if (llm === service) llm = undefined }, 'dshremote llm binding')
+      child.effect(() => () => { if (llm === service) llm = undefined }, 'kite llm binding')
     })
-    ctx.effect(() => () => fiber?.dispose?.(), 'dshremote optional llm')
+    ctx.effect(() => () => fiber?.dispose?.(), 'kite optional llm')
   }
   await ctx.effect(async () => {
     const storage = await openStorage()
@@ -174,5 +174,5 @@ async function start(ctx, config, log) {
       await devices.flush()
       log('info', '已卸载')
     }
-  }, 'dshremote lifecycle')
+  }, 'kite lifecycle')
 }

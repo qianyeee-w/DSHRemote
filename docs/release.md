@@ -21,7 +21,7 @@ App 和电脑端插件共用一个版本号，一起发布（[ADR 0012](decision
 
 1. 确认要发布的代码已经在 `main` 上，CI 全部通过。标签指向的提交不在 `main` 上时，发布直接失败。
 2. 在 `CHANGELOG.md` 写好这个版本的一节（`## X.Y.Z`）。rc 版没有单独一节时，用对应正式版的一节。
-3. 改版本号（一次改好 `android/gradle.properties`、`plugin/package.json`、`plugin/package-lock.json`）：
+3. 改版本号（一次改好 `android/gradle.properties`、`plugin/package.json`、仓库根目录 `package-lock.json` 中插件的版本）：
 
    ```
    node plugin/scripts/release.mjs bump X.Y.Z[-rc.N]

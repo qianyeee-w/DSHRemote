@@ -22,6 +22,7 @@
 
 | 目录 | 内容 |
 |---|---|
+| `packages/core/` | 电脑端的公共部分：TLS、配对、对手机提供的接口、配对页（和具体 agent 无关） |
 | `plugin/` | 电脑端插件，装在官方 DSH Desktop 或 `dsh web` 上 |
 | `android/` | Android App（Android 8.0 及以上） |
 | `docs/` | 功能范围、接口约定、安全模型、架构决策 |

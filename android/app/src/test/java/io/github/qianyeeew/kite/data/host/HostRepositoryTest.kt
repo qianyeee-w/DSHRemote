@@ -164,6 +164,76 @@ class HostRepositoryTest {
         }
 
     @Test
+    fun relayAddressesAreReplacedWithoutTouchingLanAddresses() =
+        runBlocking {
+            val repo = open()
+            val host = repo.add("PC", address, "d_abc", credentials)
+            val relay = HostAddress("k7m2q3xpa3b4c5d6e7f2g3h4i5.relay.example.com", 443, AddressKind.RELAY)
+            repo.setRelayAddresses(host.hostId, listOf(relay, relay))
+            var updated = repo.get(host.hostId)!!
+            assertEquals(listOf(address, relay), updated.addresses)
+            assertEquals(listOf(address), updated.lanAddresses)
+            assertEquals(listOf(relay), updated.relayAddresses)
+
+            // 用户编辑局域网地址时，中继地址保留
+            val tailscale = HostAddress("100.64.0.5", 3190)
+            repo.setAddresses(host.hostId, listOf(address, tailscale))
+            assertEquals(listOf(address, tailscale, relay), repo.get(host.hostId)!!.addresses)
+            // 用户不能把中继地址当作局域网地址编辑
+            assertThrows { repo.setAddresses(host.hostId, listOf(relay)) }
+
+            // 电脑换了中继：整体替换；lastGoodAddress 是旧中继时清空
+            repo.markGoodAddress(host.hostId, relay)
+            assertEquals(relay, repo.get(host.hostId)!!.lastGoodAddress)
+            val newRelay = relay.copy(host = "abcdefghijklmnopqrstuvwxyz.other.example.com")
+            repo.setRelayAddresses(host.hostId, listOf(newRelay))
+            updated = repo.get(host.hostId)!!
+            assertEquals(listOf(address, tailscale, newRelay), updated.addresses)
+            assertNull(updated.lastGoodAddress)
+
+            // 电脑停用了中继：清空
+            repo.setRelayAddresses(host.hostId, emptyList())
+            assertEquals(listOf(address, tailscale), repo.get(host.hostId)!!.addresses)
+            assertThrows { repo.setRelayAddresses(host.hostId, listOf(address)) }
+            // 删掉的主机：忽略，不报错（连接可能刚好在删除前读到了地址）
+            repo.setRelayAddresses("missing", listOf(relay))
+        }
+
+    @Test
+    fun relayAddressKindSurvivesReopen() =
+        runBlocking {
+            val repo = open()
+            val host = repo.add("PC", address, "d_abc", credentials)
+            val relay = HostAddress("k7m2q3xpa3b4c5d6e7f2g3h4i5.relay.example.com", 443, AddressKind.RELAY)
+            repo.setRelayAddresses(host.hostId, listOf(relay))
+            repo.markGoodAddress(host.hostId, relay)
+            closeAll()
+            val reopened = open(reuseFile = true).get(host.hostId)!!
+            assertEquals(listOf(address, relay), reopened.addresses)
+            assertEquals(relay, reopened.lastGoodAddress)
+        }
+
+    @Test
+    fun oldFilesWithoutKindAreLanAndUnknownKindsAreSkipped() =
+        runBlocking {
+            val repo = open()
+            val host = repo.add("PC", address, "d_abc", credentials)
+            closeAll()
+            // A3 之前的文件没有 kind；以后的版本可能写入这一版不认识的类型
+            val text = file.readText()
+            assertFalse("局域网地址不写 kind，旧版本也能读", text.contains("\"kind\""))
+            file.writeText(
+                text.replace(
+                    "\"addresses\":[",
+                    "\"addresses\":[{\"host\":\"fd7a::1\",\"port\":3190,\"kind\":\"ipv6-direct\"},",
+                ),
+            )
+            val reopened = open(reuseFile = true).get(host.hostId)!!
+            assertEquals(listOf(address), reopened.addresses)
+            assertEquals(AddressKind.LAN, reopened.addresses.single().kind)
+        }
+
+    @Test
     fun replacesCredentialsOnRepair() =
         runBlocking {
             val repo = open()

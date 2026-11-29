@@ -14,13 +14,22 @@ data class Host(
     val hostId: String,
     /** 电脑名，配对时取自插件，用户可以重命名。 */
     val name: String,
-    /** 至少一个地址；连接时先试 [lastGoodAddress]，再同时试其他地址（m2-android.md 3.3）。 */
+    /**
+     * 所有地址，带类型：至少一个局域网地址（用户编辑），以及电脑提供的中继地址。
+     * 连接时先试 [lastGoodAddress]，再同时试其他地址，局域网优先（HostConnection）。
+     */
     val addresses: List<HostAddress>,
     val lastGoodAddress: HostAddress?,
     /** 插件分配的设备 id（`d_...`），不是秘密。 */
     val deviceId: String,
     val credentials: Credentials?,
-)
+) {
+    /** 用户可以编辑的地址（直接连到电脑）。 */
+    val lanAddresses: List<HostAddress> get() = addresses.filter { it.kind == AddressKind.LAN }
+
+    /** 电脑提供的中继地址。 */
+    val relayAddresses: List<HostAddress> get() = addresses.filter { it.kind == AddressKind.RELAY }
+}
 
 /** 连接这台电脑需要的秘密信息：证书指纹和设备 token。只保存在 Keystore 加密的存储中。 */
 data class Credentials(

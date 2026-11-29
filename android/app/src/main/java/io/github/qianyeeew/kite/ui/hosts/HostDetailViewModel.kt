@@ -80,10 +80,17 @@ class HostDetailViewModel(
     ): AddressError? {
         val host = detail.value?.host ?: return null
         val address = HostAddress.parse(text) ?: return AddressError.INVALID
-        val others = host.addresses.filterIndexed { i, _ -> i != index }
+        val others = host.lanAddresses.filterIndexed { i, _ -> i != index }
         if (address in others) return AddressError.DUPLICATE
-        if (index == null && host.addresses.size >= HostRepository.MAX_ADDRESSES) return AddressError.TOO_MANY
-        val updated = if (index == null) host.addresses + address else host.addresses.mapIndexed { i, a -> if (i == index) address else a }
+        if (index == null && host.lanAddresses.size >= HostRepository.MAX_ADDRESSES) return AddressError.TOO_MANY
+        val updated =
+            if (index ==
+                null
+            ) {
+                host.lanAddresses + address
+            } else {
+                host.lanAddresses.mapIndexed { i, a -> if (i == index) address else a }
+            }
         update { repository.setAddresses(hostId, updated) }
         return null
     }
@@ -91,8 +98,8 @@ class HostDetailViewModel(
     /** 删除一个地址。至少保留一个，只剩一个时什么也不做。 */
     fun removeAddress(index: Int) {
         val host = detail.value?.host ?: return
-        if (host.addresses.size <= 1 || index !in host.addresses.indices) return
-        update { repository.setAddresses(hostId, host.addresses.filterIndexed { i, _ -> i != index }) }
+        if (host.lanAddresses.size <= 1 || index !in host.lanAddresses.indices) return
+        update { repository.setAddresses(hostId, host.lanAddresses.filterIndexed { i, _ -> i != index }) }
     }
 
     fun retryNow() = retry(hostId)

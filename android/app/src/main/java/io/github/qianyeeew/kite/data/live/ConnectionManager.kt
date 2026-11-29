@@ -23,8 +23,9 @@ import okhttp3.OkHttpClient
 /**
  * 所有主机的实时连接（Application 作用域，m2-android.md 3.3）。
  *
- * - 跟随 [hosts]（来自 HostRepository）：新增主机时建立连接，删除时关闭；地址、凭据或设备 id 变化时
- *   先关闭旧连接再建新连接（每台主机始终只有一条连接）。lastGoodAddress 和名称的变化不重建连接。
+ * - 跟随 [hosts]（来自 HostRepository）：新增主机时建立连接，删除时关闭；局域网地址、凭据或设备 id 变化时
+ *   先关闭旧连接再建新连接（每台主机始终只有一条连接）。lastGoodAddress、名称和中继地址的变化不重建连接：
+ *   中继地址是连接自己读到后保存的（[setRelayAddresses]），下次选路时用新的。
  * - 只有存在 [hold] 时才连接：界面可见时和前台服务运行时各持有一个（T7、T11）。最后一个释放后断开所有连接。
  * - 网络变化时调用 [onNetworkAvailable]，正在退避等待的连接立即重试。
  */
@@ -38,6 +39,8 @@ class ConnectionManager(
     private val log: (String) -> Unit,
     private val timing: LiveTiming = LiveTiming(),
     private val newBackoff: () -> Backoff = { Backoff() },
+    /** 保存电脑提供的中继地址（HostRepository.setRelayAddresses）。 */
+    private val setRelayAddresses: suspend (hostId: String, addresses: List<HostAddress>) -> Unit = { _, _ -> },
 ) {
     private val lock = Any()
     private val connections = LinkedHashMap<String, Entry>()
@@ -129,6 +132,7 @@ class ConnectionManager(
                         scope = scope,
                         clientFor = clientFor,
                         markGoodAddress = { address -> markGoodAddress(host.hostId, address) },
+                        updateRelayAddresses = { addresses -> setRelayAddresses(host.hostId, addresses) },
                         liveEvents = _events,
                         log = log,
                         timing = timing,
@@ -161,14 +165,14 @@ class ConnectionManager(
         val watcher: Job,
     )
 
-    /** 决定连接的字段：这些变化时要重建连接。 */
+    /** 决定连接的字段：这些变化时要重建连接。中继地址不在里面（见类的说明）。 */
     private data class ConnectionKey(
-        val addresses: List<HostAddress>,
+        val lanAddresses: List<HostAddress>,
         val deviceId: String,
         val credentials: Credentials?,
     )
 
-    private fun Host.connectionKey() = ConnectionKey(addresses, deviceId, credentials)
+    private fun Host.connectionKey() = ConnectionKey(lanAddresses, deviceId, credentials)
 
     private companion object {
         const val EVENT_BUFFER = 64

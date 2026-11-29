@@ -1,5 +1,7 @@
 package io.github.qianyeeew.kite.data.api
 
+import io.github.qianyeeew.kite.data.host.AddressKind
+import io.github.qianyeeew.kite.data.host.HostAddress
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -68,6 +70,22 @@ data class Workspace(
     val title: String,
     val path: String,
 )
+
+@Serializable
+internal data class AddressList(
+    val addresses: List<RemoteAddress> = emptyList(),
+)
+
+/** `/v1/addresses` 的一项。字段可能缺少或类型不认识（以后的电脑端），这里都先接受，由 [toAddressOrNull] 过滤。 */
+@Serializable
+internal data class RemoteAddress(
+    val kind: String = "",
+    val host: String = "",
+    val port: Int = 0,
+) {
+    fun toAddressOrNull(): HostAddress? =
+        if (kind != "relay") null else HostAddress.of(host, port.toString())?.copy(kind = AddressKind.RELAY)
+}
 
 @Serializable
 internal data class WorkspaceList(

@@ -11,11 +11,15 @@ import io.github.qianyeeew.kite.data.host.HostAddress
 import io.github.qianyeeew.kite.data.net.Fingerprint
 import io.github.qianyeeew.kite.data.net.isFingerprintMismatch
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +49,14 @@ data class LiveTiming(
      * 才能在网络已经断了、却没有收到任何错误时（例如切换 Wi-Fi）发现连接已死。
      */
     val pingIntervalMillis: Long = 30_000,
+    /** 先单独试 [Host.lastGoodAddress]，这么久还没连上（或者它已经失败了）就同时试其他地址。 */
+    val preferredHeadStartMillis: Long = 500,
+    /** 中继地址先连上时，再等这么久看局域网地址能不能也连上：局域网优先（ADR 0016）。 */
+    val lanGraceMillis: Long = 500,
+    /** 经中继在线时，每隔这么久在后台试一次局域网地址，能连上就切过去。 */
+    val lanProbeIntervalMillis: Long = 60_000,
+    /** 后台检查线路（网络变化后、经中继时试局域网）时，每个地址的探测时限。 */
+    val routeCheckTimeoutMillis: Long = 5_000,
 )
 
 /**
@@ -52,10 +64,15 @@ data class LiveTiming(
  * **每台主机只有一条连接**。
  *
  * 连接过程：
- * 1. 用无需认证的 `/v1/info` 选地址：先试 [Host.lastGoodAddress]，失败后同时试其他地址，
- *    第一个通过指纹校验并返回正确内容的地址获胜。token 只发给通过了指纹校验的地址。
+ * 1. 用无需认证的 `/v1/info` 选地址：先试 [Host.lastGoodAddress]，它失败或 [LiveTiming.preferredHeadStartMillis] 内
+ *    没有结果时同时试其他地址，第一个通过指纹校验并返回正确内容的地址获胜。**局域网优先**：中继地址先成功时，
+ *    再等 [LiveTiming.lanGraceMillis] 看局域网地址能不能也成功。token 只发给通过了指纹校验的地址。
  * 2. 检查协议版本和 DSH 兼容性，再用 token 打开 WebSocket，收到 `hello` 后变为 [LinkStatus.Online]。
  * 3. 断开后按 [Backoff] 重连；[retryNow]（网络变化）跳过等待。
+ * 4. 在线后读取 `GET /v1/addresses`，用电脑提供的中继地址更新主机记录（[updateRelayAddresses]）。
+ * 5. 在线时检查线路：经中继时每隔 [LiveTiming.lanProbeIntervalMillis] 试一次局域网，能连上就切过去；
+ *    网络变化时（[retryNow]）立即检查，当前地址不通就重新选路，不等 ping 超时。切换时状态保持在线，
+ *    新连接收到 `hello` 后整体覆盖（和重连相同）。
  *
  * 不再重连的情况（[LinkStatus.isTerminal]）：握手 `401`、关闭码 `4401`、指纹不匹配、协议版本不认识、凭据无法解密。
  * 日志中只有主机 id、关闭码和错误码，没有 token 和消息内容（红线第 5 条）。
@@ -65,6 +82,8 @@ class HostConnection internal constructor(
     private val scope: CoroutineScope,
     private val clientFor: (Fingerprint) -> OkHttpClient,
     private val markGoodAddress: suspend (HostAddress) -> Unit,
+    /** 电脑提供的中继地址（`GET /v1/addresses`）有变化时调用，由 HostRepository 保存。 */
+    private val updateRelayAddresses: suspend (List<HostAddress>) -> Unit,
     /** 通知类事件发到这里，[ConnectionManager.events] 汇总所有主机的事件。 */
     private val liveEvents: MutableSharedFlow<LiveEvent>,
     private val log: (String) -> Unit,
@@ -87,6 +106,9 @@ class HostConnection internal constructor(
     private var job: Job? = null
     private var started = false
     private val wake = Channel<Unit>(Channel.CONFLATED)
+
+    /** 在线时网络变化了：让 [watchRoute] 立即检查线路。 */
+    private val recheck = Channel<Unit>(Channel.CONFLATED)
 
     /** 每个会话的订阅计数，以及收到 `hello` 之后的当前连接（之前为 null）。都由 [lock] 保护。 */
     private val subscriptions = HashMap<String, Int>()
@@ -148,7 +170,7 @@ class HostConnection internal constructor(
             if (!started) return
             val status = _state.value.status
             if (job?.isActive == true) {
-                wake.trySend(Unit)
+                if (afterNetworkChange && status is LinkStatus.Online) recheck.trySend(Unit) else wake.trySend(Unit)
             } else if (!afterNetworkChange || status == LinkStatus.FingerprintMismatch) {
                 launchLoop()
             }
@@ -218,6 +240,8 @@ class HostConnection internal constructor(
 
     private suspend fun runLoop() {
         backoff.reset()
+        // 切换线路时要连的地址（已经确认能连上）。切换期间界面上保持在线，不显示「正在连接」
+        var switchTo: HostAddress? = null
         while (true) {
             val current = host
             val credentials = current.credentials
@@ -225,8 +249,12 @@ class HostConnection internal constructor(
                 setStatus(LinkStatus.NeedsPairing(PairingReason.CREDENTIALS_LOST))
                 return
             }
-            setStatus(LinkStatus.Connecting)
-            when (val outcome = connectOnce(current, credentials)) {
+            if (switchTo == null) setStatus(LinkStatus.Connecting)
+            val outcome = connectOnce(current, credentials, preferred = switchTo ?: current.lastGoodAddress)
+            switchTo = null
+            when (outcome) {
+                // 立即重连，不等待
+                is Outcome.Switch -> switchTo = outcome.to
                 is Outcome.Stop -> {
                     setStatus(outcome.status)
                     return
@@ -243,10 +271,11 @@ class HostConnection internal constructor(
     private suspend fun connectOnce(
         current: Host,
         credentials: Credentials,
+        preferred: HostAddress?,
     ): Outcome {
         val client = clientFor(credentials.fingerprint)
         val (address, info) =
-            when (val picked = pickAddress(client, current)) {
+            when (val picked = pickAddress(client, current, preferred)) {
                 is Probe.Ok -> picked.address to picked.info
                 Probe.Mismatch -> return Outcome.Stop(LinkStatus.FingerprintMismatch)
                 is Probe.Failed -> return Outcome.Retry(picked.reason)
@@ -264,41 +293,77 @@ class HostConnection internal constructor(
     private suspend fun pickAddress(
         client: OkHttpClient,
         current: Host,
+        preferred: HostAddress?,
     ): Probe {
-        val preferred = current.lastGoodAddress?.takeIf { it in current.addresses }
-        val failures = mutableListOf<Probe>()
-        if (preferred != null) {
-            val result = probe(client, preferred)
-            if (result is Probe.Ok) return result
-            failures += result
-        }
-        val others = current.addresses.filter { it != preferred }
-        if (others.isNotEmpty()) {
-            val result = race(client, others)
-            if (result is Probe.Ok) return result
-            failures += result
-        }
-        return combine(failures)
+        val first = preferred?.takeIf { it in current.addresses }
+        val candidates = listOfNotNull(first) + current.addresses.filter { it != first }
+        return race(client, candidates, headStart = first != null)
     }
 
-    /** 同时探测多个地址，第一个成功的获胜，其余的取消。 */
+    /**
+     * 同时探测多个地址，局域网优先：第一个成功的局域网地址获胜；中继地址先成功时，再等 [LiveTiming.lanGraceMillis]
+     * 看局域网地址能不能也成功（没有还在探测的局域网地址时不等）。其余的探测取消。
+     *
+     * [headStart] 为 true 时，第一个地址先单独试：它失败了、它是中继地址并且成功了、或者过了
+     * [LiveTiming.preferredHeadStartMillis]，才开始其他地址。它是局域网地址并且很快成功时，其他地址一个请求都不会收到。
+     * [timeoutMillis] 不为 null 时，每个地址的探测超过这个时间就算失败（后台检查线路用）。
+     */
     private suspend fun race(
         client: OkHttpClient,
-        addresses: List<HostAddress>,
+        candidates: List<HostAddress>,
+        headStart: Boolean = false,
+        timeoutMillis: Long? = null,
     ): Probe =
         coroutineScope {
-            val results = Channel<Probe>(addresses.size)
-            val probes = addresses.map { address -> launch { results.send(probe(client, address)) } }
-            val failures = mutableListOf<Probe>()
-            repeat(addresses.size) {
-                val result = results.receive()
-                if (result is Probe.Ok) {
-                    probes.forEach { it.cancel() }
-                    return@coroutineScope result
+            if (candidates.isEmpty()) return@coroutineScope Probe.Failed(OfflineReason.UNREACHABLE)
+            val results = Channel<Pair<HostAddress, Probe>>(candidates.size)
+            val othersMayStart = CompletableDeferred<Unit>()
+            val probes =
+                candidates.mapIndexed { index, address ->
+                    launch {
+                        if (headStart && index > 0) withTimeoutOrNull(timing.preferredHeadStartMillis) { othersMayStart.await() }
+                        val result =
+                            if (timeoutMillis == null) {
+                                probe(client, address)
+                            } else {
+                                withTimeoutOrNull(timeoutMillis) { probe(client, address) } ?: Probe.Failed(OfflineReason.UNREACHABLE)
+                            }
+                        if (index == 0 && !(result is Probe.Ok && !result.address.isRelay)) othersMayStart.complete(Unit)
+                        results.send(address to result)
+                    }
                 }
-                failures += result
+            try {
+                val failures = mutableListOf<Probe>()
+                var pendingLan = candidates.count { !it.isRelay }
+                var relayWinner: Probe.Ok? = null
+                var graceEnds = 0L
+                repeat(candidates.size) {
+                    val winner = relayWinner
+                    val (address, result) =
+                        if (winner == null) {
+                            results.receive()
+                        } else {
+                            val left = TimeUnit.NANOSECONDS.toMillis(graceEnds - System.nanoTime())
+                            if (left <= 0 || pendingLan == 0) return@coroutineScope winner
+                            withTimeoutOrNull(left) { results.receive() } ?: return@coroutineScope winner
+                        }
+                    val lan = !address.isRelay
+                    if (lan) pendingLan--
+                    when {
+                        result is Probe.Ok && lan -> return@coroutineScope result
+                        result is Probe.Ok -> {
+                            if (relayWinner == null) {
+                                relayWinner = result
+                                graceEnds = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timing.lanGraceMillis)
+                            }
+                        }
+                        else -> failures += result
+                    }
+                }
+                relayWinner ?: combine(failures)
+            } finally {
+                probes.forEach { it.cancel() }
             }
-            combine(failures)
         }
 
     private suspend fun probe(
@@ -344,6 +409,8 @@ class HostConnection internal constructor(
                 .build()
                 .newWebSocket(request, SignalListener(signals))
         var greeted = false
+        // 在线期间的后台任务（读取连接地址、检查线路），这条连接结束时一起取消
+        val side = CoroutineScope(currentCoroutineContext() + Job(currentCoroutineContext()[Job]))
         try {
             val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timing.helloTimeoutMillis)
             while (true) {
@@ -373,15 +440,19 @@ class HostConnection internal constructor(
                             if (event.protocol != PluginApi.PROTOCOL) return Outcome.Stop(LinkStatus.AppTooOld(event.protocol))
                             greeted = true
                             onHello(event, address, socket)
+                            side.launch { refreshRelayAddresses(client, address, token) }
+                            side.launch { watchRoute(client, address, signals) }
                         } else {
                             handle(event)
                         }
                     }
                     is Signal.Closing -> return closed(signal.code)
                     is Signal.Failure -> return failed(signal, greeted)
+                    is Signal.SwitchTo -> return Outcome.Switch(signal.to)
                 }
             }
         } finally {
+            side.cancel()
             synchronized(lock) { if (ready === socket) ready = null }
             if (!socket.close(NORMAL_CLOSURE, null)) socket.cancel()
         }
@@ -394,6 +465,7 @@ class HostConnection internal constructor(
     ) {
         backoff.reset()
         wake.tryReceive()
+        recheck.tryReceive()
         _state.value =
             HostLiveState(
                 status = LinkStatus.Online(address),
@@ -419,6 +491,82 @@ class HostConnection internal constructor(
             }
         }
     }
+
+    // ---------------------------------------------------------------- 在线后：连接地址和线路
+
+    /** 读取电脑提供的中继地址，有变化时保存。失败（包括旧插件的 404）时保留原来的。 */
+    private suspend fun refreshRelayAddresses(
+        client: OkHttpClient,
+        address: HostAddress,
+        token: DeviceToken,
+    ) {
+        val relay =
+            try {
+                PluginApi(client, address, token).addresses()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: ApiException.Http) {
+                return // 旧插件没有这个接口
+            } catch (e: Exception) {
+                log("主机 $hostId：读取连接地址失败（${e.javaClass.simpleName}）")
+                return
+            }
+        if (relay == host.relayAddresses) return
+        try {
+            updateRelayAddresses(relay)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log("主机 $hostId：保存中继地址失败（${e.javaClass.simpleName}）")
+        }
+    }
+
+    /**
+     * 在线期间检查线路。经中继时每隔 [LiveTiming.lanProbeIntervalMillis] 试一次局域网；网络变化时（[recheck]）立即检查。
+     * 需要切换时发出 [Signal.SwitchTo]，由连接协程关闭当前连接并重连。
+     */
+    private suspend fun watchRoute(
+        client: OkHttpClient,
+        current: HostAddress,
+        signals: Channel<Signal>,
+    ) {
+        while (true) {
+            val networkChanged =
+                if (current.isRelay) {
+                    withTimeoutOrNull(timing.lanProbeIntervalMillis) { recheck.receive() } != null
+                } else {
+                    recheck.receive()
+                    true
+                }
+            val target = checkRoute(client, current, networkChanged) ?: continue
+            signals.send(target)
+            return
+        }
+    }
+
+    /** 需要切换线路时返回 [Signal.SwitchTo]，否则返回 null。 */
+    private suspend fun checkRoute(
+        client: OkHttpClient,
+        current: HostAddress,
+        networkChanged: Boolean,
+    ): Signal.SwitchTo? =
+        coroutineScope {
+            val timeout = timing.routeCheckTimeoutMillis
+            // 网络变化后，当前连接可能已经死了，但要等 ping 超时才会发现：直接探测一次当前地址
+            val alive = if (networkChanged) async { withTimeoutOrNull(timeout) { probe(client, current) } is Probe.Ok } else null
+            val lan = host.addresses.filter { !it.isRelay && it != current }
+            if (current.isRelay && lan.isNotEmpty()) {
+                val found = race(client, lan, timeoutMillis = timeout)
+                if (found is Probe.Ok) {
+                    alive?.cancel()
+                    log("主机 $hostId：局域网可以连上，从中继切换到局域网")
+                    return@coroutineScope Signal.SwitchTo(found.address)
+                }
+            }
+            if (alive == null || alive.await()) return@coroutineScope null
+            log("主机 $hostId：网络变化后当前地址连不上，重新选路")
+            Signal.SwitchTo(null)
+        }
 
     private suspend fun handle(event: StreamEvent) {
         when (event) {
@@ -490,6 +638,11 @@ class HostConnection internal constructor(
             val status: LinkStatus,
         ) : Outcome
 
+        /** 切换线路：立即重连，不等待。[to] 是已经确认能连上的地址；为 null 时重新选路（当前地址不通了）。 */
+        data class Switch(
+            val to: HostAddress?,
+        ) : Outcome
+
         /** [slow] 为 true 时按最长的退避间隔等待（DSH 版本不兼容时不需要频繁探测）。 */
         data class Retry(
             val reason: OfflineReason,
@@ -529,6 +682,11 @@ class HostConnection internal constructor(
             /** 握手时插件返回的 HTTP 状态码（没有收到响应时为 null）。 */
             val status: Int?,
             val fingerprintMismatch: Boolean,
+        ) : Signal
+
+        /** [watchRoute] 发现应该换一条线路。 */
+        data class SwitchTo(
+            val to: HostAddress?,
         ) : Signal
     }
 

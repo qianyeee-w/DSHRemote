@@ -1,21 +1,37 @@
 package io.github.qianyeeew.kite.data.host
 
 /**
- * 电脑的一个地址：IPv4、IPv6 或主机名，加端口。
+ * 地址的类型（ADR 0016 的预留设计：App 存的是一组带类型的地址，选路按列表处理）。
+ * 以后加 IPv6 直连、打洞得到的地址时，只是多一种类型。
+ */
+enum class AddressKind {
+    /** 直接连到电脑的地址：配对时的局域网地址，以及用户自己加的地址（Tailscale、VPN 等）。用户可以编辑。 */
+    LAN,
+
+    /** 经中继的地址 `<relayId>.<中继域名>`（protocol.md 1.1）。由电脑通过 `GET /v1/addresses` 提供，用户不能编辑。 */
+    RELAY,
+}
+
+/**
+ * 电脑的一个地址：IPv4、IPv6 或主机名，加端口和类型。
  *
  * **地址不是信任的依据，指纹才是**（docs/security.md「App 端的证书校验」）：连到错误的地址时指纹校验失败，
- * token 不会发出。所以这里只检查格式，用户可以随时添加和修改地址，不需要重新配对。
+ * token 不会发出。所以这里只检查格式，用户可以随时添加和修改地址，不需要重新配对。中继地址也一样：
+ * 经中继时 TLS 仍然在手机和电脑之间完成，校验的是同一个指纹。
  */
 data class HostAddress(
     val host: String,
     val port: Int,
+    val kind: AddressKind = AddressKind.LAN,
 ) {
     init {
         require(isValidHost(host)) { "地址格式不对" }
         require(port in 1..MAX_PORT) { "端口超出范围" }
     }
 
-    /** IPv6 地址加方括号，例如 `[fd7a::1]:3190`。 */
+    val isRelay: Boolean get() = kind == AddressKind.RELAY
+
+    /** IPv6 地址加方括号，例如 `[fd7a::1]:3190`。不含类型。 */
     override fun toString(): String = if (':' in host) "[$host]:$port" else "$host:$port"
 
     companion object {

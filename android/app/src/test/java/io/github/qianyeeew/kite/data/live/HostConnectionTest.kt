@@ -2,6 +2,7 @@ package io.github.qianyeeew.kite.data.live
 
 import io.github.qianyeeew.kite.data.api.MessageRole
 import io.github.qianyeeew.kite.data.api.TextPart
+import io.github.qianyeeew.kite.data.host.AddressKind
 import io.github.qianyeeew.kite.data.host.Credentials
 import io.github.qianyeeew.kite.data.host.DeviceToken
 import io.github.qianyeeew.kite.data.host.Host
@@ -34,6 +35,16 @@ import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
+/** 测试用的时间：局域网先单独试的时间放长（测试机上第一次 TLS 握手可能较慢），经中继时试局域网的间隔缩短。 */
+private val TIMING =
+    LiveTiming(
+        helloTimeoutMillis = 3_000,
+        preferredHeadStartMillis = 2_000,
+        lanGraceMillis = 2_000,
+        lanProbeIntervalMillis = 200,
+        routeCheckTimeoutMillis = 2_000,
+    )
+
 /**
  * HostConnection 的连接状态机（m2-android.md 3.3、protocol.md 第 6 节）。服务器是 [FakePlugin]：
  * 带自签证书的 MockWebServer，客户端来自 ClientFactory，和正式使用时一样经过指纹校验。
@@ -48,6 +59,7 @@ class HostConnectionTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val logs = CopyOnWriteArrayList<String>()
     private val goodAddresses = CopyOnWriteArrayList<HostAddress>()
+    private val relayUpdates = CopyOnWriteArrayList<List<HostAddress>>()
 
     /** 每次连接尝试（connectOnce）创建一次客户端，用它来数连接尝试的次数。 */
     private val attempts = AtomicInteger()
@@ -444,6 +456,150 @@ class HostConnectionTest {
             connection.awaitStatus { it == LinkStatus.FingerprintMismatch }
         }
 
+    // ---------------------------------------------------------------- 中继（ADR 0016）
+
+    /** 和 [plugin] 同一张证书的另一个假插件，当作经中继的地址（中继只转发字节，手机看到的是电脑自己的证书）。 */
+    private fun relay(): FakePlugin = other(cert = plugin.cert)
+
+    private val FakePlugin.relayAddress: HostAddress get() = address.copy(kind = AddressKind.RELAY)
+
+    @Test
+    fun lanIsPreferredWhenBothLanAndRelayAreReachable() =
+        runBlocking<Unit> {
+            val relay = relay()
+            val connection = connection(host(addresses = listOf(relay.relayAddress, plugin.address), lastGood = relay.relayAddress))
+            connection.start()
+            plugin.nextConnection().hello()
+            assertEquals(LinkStatus.Online(plugin.address), connection.awaitStatus { it is LinkStatus.Online }.status)
+            relay.assertNoNewConnection()
+        }
+
+    @Test
+    fun relayIsUsedWhenLanIsUnreachable() =
+        runBlocking<Unit> {
+            val relay = relay()
+            val connection = connection(host(addresses = listOf(deadAddress(), relay.relayAddress)))
+            connection.start()
+            val server = relay.nextConnection()
+            assertEquals("Bearer $tokenText", server.request.headers["Authorization"])
+            server.hello()
+            val online = connection.awaitStatus { it is LinkStatus.Online }.status as LinkStatus.Online
+            assertTrue(online.address.isRelay)
+        }
+
+    @Test
+    fun switchesFromRelayBackToLanWithoutGoingOffline() =
+        runBlocking<Unit> {
+            val relay = relay()
+            plugin.info = "not json" // 局域网地址暂时连不上（探测失败）
+            val connection = connection(host(addresses = listOf(plugin.address, relay.relayAddress)))
+            connection.start()
+            val viaRelay = relay.nextConnection()
+            viaRelay.hello()
+            connection.awaitStatus { it is LinkStatus.Online && it.address.isRelay }
+
+            val seen = CopyOnWriteArrayList<LinkStatus>()
+            val watcher = scope.launch { connection.state.collect { seen += it.status } }
+            plugin.info = FakePlugin.info() // 回到局域网
+            plugin.nextConnection().hello()
+            connection.awaitStatus { it == LinkStatus.Online(plugin.address) }
+            withTimeout(5_000) { viaRelay.gone.await() }
+            watcher.cancel()
+            assertTrue("切换期间不显示断开或正在连接：$seen", seen.all { it is LinkStatus.Online })
+        }
+
+    @Test
+    fun networkChangeWhileOnlineKeepsAWorkingLink() =
+        runBlocking<Unit> {
+            val connection = connection(host())
+            connection.start()
+            plugin.nextConnection().hello()
+            connection.awaitStatus { it is LinkStatus.Online }
+            connection.retryNow(afterNetworkChange = true)
+            plugin.assertNoNewConnection(millis = 800)
+            assertEquals(LinkStatus.Online(plugin.address), connection.state.value.status)
+        }
+
+    @Test
+    fun networkChangeWhileOnlineReroutesWhenTheCurrentAddressIsGone() =
+        runBlocking<Unit> {
+            val relay = relay()
+            val connection = connection(host(addresses = listOf(plugin.address, relay.relayAddress)))
+            connection.start()
+            plugin.nextConnection().hello()
+            connection.awaitStatus { it == LinkStatus.Online(plugin.address) }
+
+            // 换了网络：局域网地址连不上了，但旧的 WebSocket 还没发现
+            plugin.info = "not json"
+            connection.retryNow(afterNetworkChange = true)
+            relay.nextConnection().hello()
+            val online = connection.awaitStatus { it is LinkStatus.Online && it.address.isRelay }.status as LinkStatus.Online
+            assertEquals(relay.relayAddress, online.address)
+        }
+
+    @Test
+    fun relayAddressesAreReadAfterHello() =
+        runBlocking<Unit> {
+            plugin.routes = {
+                if (it.url.encodedPath == "/v1/addresses") {
+                    FakePlugin.json(
+                        """{"addresses":[{"kind":"relay","host":"abcdefghijklmnopqrstuvwxyz.relay.example.com","port":443},""" +
+                            """{"kind":"ipv6","host":"fd7a::1","port":3190},{"kind":"relay","host":"bad host","port":443}]}""",
+                    )
+                } else {
+                    null
+                }
+            }
+            val connection = connection(host())
+            connection.start()
+            plugin.nextConnection().hello()
+            waitUntil { relayUpdates.isNotEmpty() }
+            assertEquals(
+                listOf(listOf(HostAddress("abcdefghijklmnopqrstuvwxyz.relay.example.com", 443, AddressKind.RELAY))),
+                relayUpdates.toList(),
+            )
+            val request = plugin.requests.first { it.url.encodedPath == "/v1/addresses" }
+            assertEquals("Bearer $tokenText", request.headers["Authorization"])
+        }
+
+    @Test
+    fun oldPluginWithoutAddressesKeepsSavedRelayAddresses() =
+        runBlocking<Unit> {
+            val connection = connection(host())
+            connection.start()
+            plugin.nextConnection().hello()
+            connection.awaitStatus { it is LinkStatus.Online }
+            waitUntil { plugin.requests.any { it.url.encodedPath == "/v1/addresses" } }
+            delay(200)
+            assertTrue("404 时不更新：$relayUpdates", relayUpdates.isEmpty())
+        }
+
+    @Test
+    fun relayWithWrongFingerprintIsRejectedAndGetsNoToken() =
+        runBlocking<Unit> {
+            val impostor = other() // 冒充的中继：证书不是这台电脑的
+            val connection = connection(host(addresses = listOf(deadAddress(), impostor.address.copy(kind = AddressKind.RELAY))))
+            connection.start()
+            connection.awaitStatus { it == LinkStatus.FingerprintMismatch }
+            assertTrue("冒充者不能收到任何请求（指纹在 TLS 握手时就不对）", impostor.requests.isEmpty())
+        }
+
+    @Test
+    fun lanImpostorDoesNotStopARelayConnection() =
+        runBlocking<Unit> {
+            // 在别人的 Wi-Fi 上，配对时的局域网地址可能是另一台设备
+            val stranger = other()
+            val relay = relay()
+            val connection = connection(host(addresses = listOf(stranger.address, relay.relayAddress)))
+            connection.start()
+            relay.nextConnection().hello()
+            assertTrue((connection.awaitStatus { it is LinkStatus.Online }.status as LinkStatus.Online).address.isRelay)
+            // 后台试局域网时遇到冒充者：不切换，也不断开
+            delay(600)
+            assertTrue((connection.state.value.status as LinkStatus.Online).address.isRelay)
+            assertTrue(stranger.requests.isEmpty())
+        }
+
     // ---------------------------------------------------------------- 订阅
 
     @Test
@@ -562,7 +718,7 @@ class HostConnectionTest {
     private fun connection(
         host: Host,
         backoff: Backoff = Backoff(initialMillis = 20, maxMillis = 100),
-        timing: LiveTiming = LiveTiming(helloTimeoutMillis = 3_000),
+        timing: LiveTiming = TIMING,
     ): HostConnection =
         HostConnection(
             host = host,
@@ -572,6 +728,7 @@ class HostConnectionTest {
                 factory.forPin(it)
             },
             markGoodAddress = { goodAddresses += it },
+            updateRelayAddresses = { relayUpdates += it },
             liveEvents = liveEvents,
             log = { logs += it },
             timing = timing,

@@ -322,13 +322,14 @@ fun ChatContent(
     pendingLink?.let { link -> LinkDialog(link, onDismiss = { pendingLink = null }) }
 }
 
-/** 顶栏（设计规格 7.2）：返回、会话名，下面一行灰字「电脑名 · 项目名 · 审批方式」。没有「更多」按钮。 */
+/** 顶栏（设计规格 7.2）：返回、会话名，下面一行灰字「电脑名 · 项目名 · 审批方式」，经中继时电脑名后面加「经中继」。没有「更多」按钮。 */
 @Composable
 private fun ChatTopBar(
     state: ChatState,
     actions: ChatActions,
 ) {
-    val subtitle = listOfNotNull(state.hostName, state.projectName).joinToString(" · ")
+    val viaRelay = stringResource(R.string.chat_via_relay).takeIf { state.viaRelay }
+    val subtitle = listOfNotNull(state.hostName, viaRelay, state.projectName).joinToString(" · ")
     val keyboard = LocalSoftwareKeyboardController.current
     // 审批方式可以点：在输入框下面打开审批方式的面板（键盘先收起）
     val preset =

@@ -144,7 +144,7 @@ fun HostDetailContent(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                host.addresses.forEachIndexed { index, address ->
+                host.lanAddresses.forEachIndexed { index, address ->
                     InfoRow(
                         if (index == 0) stringResource(R.string.host_info_address) else "",
                         onClick = { editingAddress = index },
@@ -160,12 +160,37 @@ fun HostDetailContent(
                         )
                     }
                 }
-                if (host.addresses.size < HostRepository.MAX_ADDRESSES) {
+                if (host.lanAddresses.size < HostRepository.MAX_ADDRESSES) {
                     InfoRow("", onClick = { editingAddress = -1 }, tag = "host-address-add") {
                         Text(
                             stringResource(R.string.host_info_add_address),
                             style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary,
+                        )
+                    }
+                }
+                // 中继地址由电脑提供（protocol.md「连接地址」），只能看，不能改
+                host.relayAddresses.forEachIndexed { index, address ->
+                    InfoRow(
+                        if (index == 0) stringResource(R.string.host_info_relay_address) else "",
+                        onClick = null,
+                        tag = "host-relay-address:$index",
+                    ) {
+                        Text(
+                            address.toString(),
+                            style = CodeTextStyles.inline,
+                            color = colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                (status as? LinkStatus.Online)?.let { online ->
+                    InfoRow(stringResource(R.string.host_info_route), onClick = null, tag = "host-route") {
+                        Text(
+                            stringResource(if (online.address.isRelay) R.string.host_route_relay else R.string.host_route_lan),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.text,
                         )
                     }
                 }
@@ -241,7 +266,7 @@ fun HostDetailContent(
                 if (adding) {
                     ""
                 } else {
-                    host.addresses
+                    host.lanAddresses
                         .getOrNull(index)
                         ?.toString()
                         .orEmpty()
@@ -255,7 +280,7 @@ fun HostDetailContent(
             },
             // 至少保留一个地址
             onDelete =
-                if (!adding && host.addresses.size > 1) {
+                if (!adding && host.lanAddresses.size > 1) {
                     {
                         editingAddress = null
                         onRemoveAddress(index)

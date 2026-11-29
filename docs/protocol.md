@@ -24,7 +24,7 @@
   - 只有重新生成密钥时指纹才会变，这时所有手机都要重新配对。
 - App 不使用系统的证书信任链，**只校验指纹**。App 也不比对主机名：用户可能用 IP、主机名或 Tailscale 地址连接，同一台电脑的地址还会变化。App 的主机名校验（HostnameVerifier）改为**再比对一次指纹**，不能写成全部放行，见 `security.md`「App 端的证书校验」。
 
-### 1.1 经中继连接（ADR 0016；电脑端已实现，App 待实现）
+### 1.1 经中继连接（ADR 0016）
 
 离开局域网时，App 可以通过用户自己部署的中继连接电脑端。中继只转发字节，**TLS 仍然在 App 和电脑端之间直接完成**。
 
@@ -181,7 +181,7 @@ App 先连接服务器取得证书，计算出指纹，用**大号字体显示�
 - `GET /v1/models?agent=<id>`、`GET /v1/permission-presets?agent=<id>`：这个 agent 的列表，各个 agent 的模型和权限模式互不相同。省略 `agent` 时返回默认 agent 的列表。不认识的 `id` 返回 `400 BAD_REQUEST`，agent 没有这项能力时返回 `501 NOT_SUPPORTED`。切换模型和权限模式时，取值必须来自**会话所属 agent** 的列表。
 - 某个 agent 暂时不可用（例如程序没装、启动失败）时，涉及它的请求返回 `503 AGENT_UNAVAILABLE`；其他 agent 不受影响，实时流也不断开。DSH 插件仍然使用 `DSH_UNAVAILABLE`、`DSH_ERROR`、`DSH_INCOMPATIBLE`，App 把它们和对应的 `AGENT_*` 同样处理。
 
-**连接地址**（ADR 0016；电脑端已实现，App 待实现）
+**连接地址**（ADR 0016）
 
 `GET /v1/addresses` 返回除局域网外还能通过哪些地址连接这台电脑：
 

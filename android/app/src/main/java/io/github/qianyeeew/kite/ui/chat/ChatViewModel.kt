@@ -190,6 +190,9 @@ data class ChatState(
 
     val online: Boolean get() = link is LinkStatus.Online
 
+    /** 经中继在线（ADR 0016）：顶栏写「经中继」。走局域网时不写（设计规格：状态正常时不显示状态）。 */
+    val viaRelay: Boolean get() = (link as? LinkStatus.Online)?.address?.isRelay == true
+
     /** 正在运行：发消息插话。 */
     val running: Boolean get() = session?.status == SessionStatus.RUNNING
 

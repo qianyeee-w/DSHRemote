@@ -44,6 +44,11 @@
     <string name="reminder_permission_missing">还没允许，收不到通知</string>
     <string name="host_info_name">名称</string>
     <string name="host_info_address">地址</string>
+    <string name="host_info_relay_address">中继地址</string>
+    <string name="host_info_route">当前线路</string>
+    <string name="host_route_lan">局域网</string>
+    <string name="host_route_relay">中继</string>
+    <string name="chat_via_relay">经中继</string>
     <string name="host_info_fingerprint">记下的指纹</string>
     <string name="host_info_add_address">添加地址</string>
     <string name="host_remove_link">移除这台电脑</string>

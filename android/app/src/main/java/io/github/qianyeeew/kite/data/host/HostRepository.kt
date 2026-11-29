@@ -85,7 +85,7 @@ class HostRepository internal constructor(
     }
 
     /**
-     * 替换地址列表（用户编辑地址）。地址不是信任的依据，修改后不需要重新配对。
+     * 替换局域网地址（用户编辑地址），中继地址不变。地址不是信任的依据，修改后不需要重新配对。
      * 去掉重复项，至少保留一个、最多 [MAX_ADDRESSES] 个。[Host.lastGoodAddress] 不在新列表中时清空。
      */
     suspend fun setAddresses(
@@ -95,9 +95,30 @@ class HostRepository internal constructor(
         val unique = addresses.distinct()
         require(unique.isNotEmpty()) { "至少需要一个地址" }
         require(unique.size <= MAX_ADDRESSES) { "地址太多" }
-        val stored = unique.map(StoredAddress::of)
+        require(unique.all { it.kind == AddressKind.LAN }) { "只能编辑局域网地址" }
+        val lan = unique.map(StoredAddress::of)
         update(hostId) { host ->
+            val stored = lan + host.addresses.filter { it.kind == StoredAddress.RELAY }
             host.copy(addresses = stored, lastGoodAddress = host.lastGoodAddress?.takeIf { it in stored })
+        }
+    }
+
+    /**
+     * 用电脑提供的中继地址（`GET /v1/addresses`）整体替换已保存的中继地址，局域网地址不变（protocol.md 第 4 节「连接地址」）。
+     * 内容没有变化时不写文件。超过 [MAX_RELAY_ADDRESSES] 个时只保留前面的。
+     */
+    suspend fun setRelayAddresses(
+        hostId: String,
+        addresses: List<HostAddress>,
+    ) {
+        require(addresses.all { it.kind == AddressKind.RELAY }) { "只能是中继地址" }
+        val relay = addresses.distinct().take(MAX_RELAY_ADDRESSES).map(StoredAddress::of)
+        store.updateData { file ->
+            val host = file.hosts.firstOrNull { it.hostId == hostId } ?: return@updateData file
+            if (host.addresses.filter { it.kind == StoredAddress.RELAY } == relay) return@updateData file
+            val stored = host.addresses.filter { it.kind != StoredAddress.RELAY } + relay
+            val updated = host.copy(addresses = stored, lastGoodAddress = host.lastGoodAddress?.takeIf { it in stored })
+            file.copy(hosts = file.hosts.map { if (it.hostId == hostId) updated else it })
         }
     }
 
@@ -170,6 +191,7 @@ class HostRepository internal constructor(
 
     companion object {
         const val MAX_ADDRESSES = 8
+        const val MAX_RELAY_ADDRESSES = 4
         private val DEVICE_ID = Regex("^[A-Za-z0-9_-]{1,128}$")
 
         /** 每个进程只调用一次。 */
@@ -214,15 +236,31 @@ internal data class StoredHost(
     val secret: String,
 )
 
+/**
+ * 保存的地址。[kind] 是后来加的（A3）：旧文件里没有这个字段，按局域网处理，所以不用提高 [HostsFile.version]。
+ * 以后的版本写入了这一版不认识的类型时，读的时候跳过这个地址。
+ */
 @Serializable
 internal data class StoredAddress(
     val host: String,
     val port: Int,
+    val kind: String = LAN,
 ) {
-    fun toAddressOrNull(): HostAddress? = HostAddress.of(host, port.toString())
+    fun toAddressOrNull(): HostAddress? {
+        val type =
+            when (kind) {
+                LAN -> AddressKind.LAN
+                RELAY -> AddressKind.RELAY
+                else -> return null
+            }
+        return HostAddress.of(host, port.toString())?.copy(kind = type)
+    }
 
     companion object {
-        fun of(address: HostAddress) = StoredAddress(address.host, address.port)
+        const val LAN = "lan"
+        const val RELAY = "relay"
+
+        fun of(address: HostAddress) = StoredAddress(address.host, address.port, if (address.kind == AddressKind.RELAY) RELAY else LAN)
     }
 }
 

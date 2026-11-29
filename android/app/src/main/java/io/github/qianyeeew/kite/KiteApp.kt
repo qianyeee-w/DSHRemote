@@ -63,6 +63,7 @@ class AppContainer(
             clientFor = clientFactory::forPin,
             markGoodAddress = hosts::markGoodAddress,
             log = ::log,
+            setRelayAddresses = hosts::setRelayAddresses,
         )
 
     val pairing: PairingService =

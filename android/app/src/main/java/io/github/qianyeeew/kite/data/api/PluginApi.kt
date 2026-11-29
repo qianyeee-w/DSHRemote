@@ -96,6 +96,16 @@ class PluginApi(
         send("DELETE", listOf("me")) { }
     }
 
+    /**
+     * `GET /v1/addresses`：电脑提供的、除局域网外的连接地址（protocol.md 第 4 节「连接地址」）。
+     * 目前只认识 `relay`，不认识的类型和格式不对的项跳过；电脑没有配置中继时为空列表。旧插件返回 404（[ApiException.Http]）。
+     */
+    suspend fun addresses(): List<HostAddress> =
+        get(listOf("addresses"), AddressList.serializer())
+            .addresses
+            .mapNotNull { it.toAddressOrNull() }
+            .distinct()
+
     // ---------------------------------------------------------------- 工作区和会话
 
     suspend fun workspaces(): List<Workspace> = get(listOf("workspaces"), WorkspaceList.serializer()).workspaces

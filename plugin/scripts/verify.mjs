@@ -138,7 +138,7 @@ async function main() {
       let state = ''
       for (let i = 0; i < 20; i++) {
         const page = /** @type {{ body: string }} */ (await admin('/'))
-        state = page.body.match(/data-state="([a-z]+)"/)?.[1] ?? ''
+        state = page.body.match(/id="backend-state" data-state="([a-z]+)"/)?.[1] ?? ''
         facts.dshShownOnPage = page.body.match(/<th>DeepSeek Harness<\/th><td>([^·<]+)/)?.[1]?.trim()
         if (state === 'ready') return `DeepSeek Harness：${facts.dshShownOnPage}`
         await wait(500)

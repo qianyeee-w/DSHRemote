@@ -26,6 +26,8 @@ npm run dev-server   # 给 App 开发用的服务器：真实 dsh web + 本插�
                      # 加 --json 输出机器可读结果。前台运行时可按 p / d / r / q。用法见 scripts/dev-server.mjs 开头
                      # 真机验证用的子命令（用临时设备完成，做完立即撤销）：send <文字>（给最近的会话发消息）、
                      # decide allow|reject（模拟在 Desktop 上处理审批）、impostor（证书不同的 TLS 服务，默认 3292）
+npm run relay-e2e    # 中继的端到端测试：编译 relay/（需要 Go：PATH 上的 go、GO 环境变量或 ~/.local/go），真实 dsh web + 插件，
+                     #   模拟手机经中继调用接口和实时流、经中继配对被拒绝、中继重启后重连（环境变量同 e2e）
 npm run dev-server-check  # 用临时目录和空闲端口把 dev-server 的功能走一遍（环境变量同 e2e）
                      # dev-server 的工作目录会被 git init 成独立的空仓库：DSH 每一轮结束时会把工作目录所在的整个 git 仓库快照到 /tmp
 node scripts/verify.mjs   # 真机验证：检查装在官方 Desktop（或 dsh web）里的插件，模拟手机走一遍对外接口
@@ -46,7 +48,7 @@ npm run capture-fixtures  # 从真实 dsh web 重新录制单元测试用的数�
 
 `load-check`、`contract`、`e2e` 和用 npm 版 `dsh` 安装插件，都要求 **PATH 上有 pnpm**（`npm install -g pnpm`）。npm 版的 `dsh plugin add` 内部会调用 pnpm；官方 Desktop 自带依赖管理，不受影响。
 
-**提交前**：本任务的 `npm run check` 必须全部通过；改动涉及加载时，还要跑通 `npm run load-check`；改动涉及 DSH 接口（`src/dsh/`）时，还要跑通 `npm run contract`；改动涉及实时流、配对或对外接口时，还要跑通 `npm run e2e`；改动涉及 `packages/core` 时，还要在 `packages/core/` 下跑通 `npm run check`（改配对页时还有 `npm run browser-check`）；改动涉及 dev-server 或 `test/helpers/dsh-runtime.mjs` 时，还要跑通 `npm run dev-server-check`（dsh-runtime 被 load-check、contract、e2e 共用，这三项也要跑）。我们直接推送 `main`，CI 只能事后发现问题，所以本地验证不能省。
+**提交前**：本任务的 `npm run check` 必须全部通过；改动涉及加载时，还要跑通 `npm run load-check`；改动涉及 DSH 接口（`src/dsh/`）时，还要跑通 `npm run contract`；改动涉及实时流、配对或对外接口时，还要跑通 `npm run e2e`；改动涉及中继（`packages/core/src/relay/`、`server/origin.js`、`relay/`）时，还要跑通 `npm run relay-e2e`；改动涉及 `packages/core` 时，还要在 `packages/core/` 下跑通 `npm run check`（改配对页时还有 `npm run browser-check`）；改动涉及 dev-server 或 `test/helpers/dsh-runtime.mjs` 时，还要跑通 `npm run dev-server-check`（dsh-runtime 被 load-check、contract、e2e 共用，这三项也要跑）。我们直接推送 `main`，CI 只能事后发现问题，所以本地验证不能省。
 
 ## 目录
 
@@ -87,7 +89,7 @@ plugin/
     │                     #   按指纹连接的客户端在 packages/core/test/helpers/pinned-client.js
     ├── fixtures/         # 从真实 DSH 录制的数据（npm run capture-fixtures），按 DSH 版本分目录
     ├── load/             # 加载检查：装进真实 dsh web，确认 active、连上 DSH，并按指纹访问 /v1/info
-    ├── e2e/              # 端到端测试：模拟手机，只通过插件对外的接口和本机配对页操作
+    ├── e2e/              # 端到端测试：模拟手机，只通过插件对外的接口和本机配对页操作；relay-e2e.mjs 是经中继的，relay-dns.mjs 让 dsh web 把 relay.test 解析到本机
     ├── dev-server/       # dev-server 检查（npm run dev-server-check）
     └── contract/         # 契约测试：fake-llm.mjs（假模型服务）+ contract.mjs；capture-fixtures.mjs（录制测试数据）
 ```

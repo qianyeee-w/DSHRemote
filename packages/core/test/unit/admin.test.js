@@ -264,3 +264,72 @@ test('只允许用浏览器打开本机配对页', async () => {
   await assert.rejects(openInBrowser('file:///etc/passwd'), /只允许/)
   await assert.rejects(openInBrowser('http://127.0.0.1:3191/x'), /只允许/)
 })
+
+test('中继一栏：没有提供 relay 时不显示', async () => {
+  const page = await request('/')
+  assert.ok(!page.body.includes('<h2>中继</h2>'))
+  const res = await post('/relay/save', { url: 'wss://relay.example.com', fingerprint: FINGERPRINT, token: 'x' })
+  assert.equal(res.status, 404)
+})
+
+test('中继一栏：保存、显示状态；token 不出现在页面上；配置错误显示原因；三个操作都要 CSRF', async () => {
+  await env.admin.close()
+  const TOKEN = 'S'.repeat(43)
+  /** @type {{ url?: string, fingerprint?: string, token?: string }} */
+  let saved = {}
+  const calls = /** @type {string[]} */ ([])
+  const { RelaySettingsError, validateRelayConfig } = await import('../../src/relay/settings.js')
+  env.admin = await startAdminServer({
+    port: 0, codes: env.codes, devices: env.devices,
+    info: () => ({ fingerprint: FINGERPRINT, lanPort: 3190, lanBind: '0.0.0.0', pluginVersion: '0.1.0', backend: { label: '测试后端', versionText: '1.0.0', state: 'ready' } }),
+    addresses: () => [{ address: '192.168.1.20', interfaceName: 'eth0' }],
+    audit: (event) => env.audit.push(event),
+    relay: {
+      view: () => ({
+        url: saved.url, fingerprint: saved.fingerprint, hasToken: saved.token !== undefined, relayId: 'k7m2q3xpa3b4c5d6e7f2g3h4i5',
+        status: saved.url
+          ? { state: 'online', endpoint: { host: 'k7m2q3xpa3b4c5d6e7f2g3h4i5.relay.example.com', port: 443 } }
+          : { state: 'off' },
+      }),
+      save: async (input) => {
+        if (input.token === '' && saved.token === undefined) throw new RelaySettingsError('第一次配置中继时必须填写登记 token')
+        saved = validateRelayConfig({ ...input, token: input.token || /** @type {string} */ (saved.token) })
+        calls.push('save')
+      },
+      clear: async () => { saved = {}; calls.push('clear') },
+      resetId: async () => { calls.push('reset') },
+    },
+  })
+
+  let page = await request('/')
+  assert.match(page.body, /<h2>中继<\/h2>/)
+  assert.match(page.body, /id="relay-state" data-state="off"/)
+
+  // 配置错误：显示原因，不保存
+  let res = await post('/relay/save', { url: 'wss://127.0.0.1', fingerprint: FINGERPRINT, token: TOKEN })
+  assert.equal(res.status, 303)
+  page = await request('/')
+  assert.match(page.body, /必须是域名/)
+  assert.deepEqual(calls, [])
+
+  res = await post('/relay/save', { url: 'wss://relay.example.com', fingerprint: FINGERPRINT, token: TOKEN })
+  assert.equal(res.status, 303)
+  page = await request('/')
+  assert.match(page.body, /id="relay-state" data-state="online"/)
+  assert.match(page.body, /k7m2q3xpa3b4c5d6e7f2g3h4i5\.relay\.example\.com:443/)
+  assert.match(page.body, /value="wss:\/\/relay\.example\.com"/)
+  assert.ok(!page.body.includes(TOKEN), '页面上不显示 token')
+  assert.match(page.body, /已设置；留空表示不修改/)
+
+  // 【反向】没有 CSRF token 或来源不对时不执行
+  for (const path of ['/relay/save', '/relay/clear', '/relay/reset-id']) {
+    assert.equal((await post(path, {}, { csrf: null })).status, 403)
+    assert.equal((await post(path, {}, { origin: 'http://evil.example' })).status, 403)
+  }
+  assert.deepEqual(calls, ['save'])
+
+  await post('/relay/reset-id')
+  await post('/relay/clear')
+  assert.deepEqual(calls, ['save', 'reset', 'clear'])
+  assert.ok(env.audit.includes('admin.relay-saved') && env.audit.includes('admin.relay-cleared') && env.audit.includes('admin.relay-id-reset'))
+})

@@ -52,7 +52,47 @@ const STATE_TEXT = { connecting: '正在连接…', ready: '已连接', unavaila
  * @property {{ code: string | undefined, expiresAt: number | undefined, lockedUntil: number | undefined }} pairing
  * @property {import('../pairing/devices.js').DeviceInfo[]} devices
  * @property {string | undefined} notice 操作结果提示
+ * @property {RelayView} [relay] 中继一栏；没有时不显示
  */
+
+/**
+ * 配对页上中继一栏要显示的内容。**不含 token**：页面上只显示「已设置」。
+ * @typedef {object} RelayView
+ * @property {string | undefined} url
+ * @property {string | undefined} fingerprint
+ * @property {boolean} hasToken
+ * @property {string} relayId
+ * @property {import('../relay/tunnel.js').TunnelStatus} status
+ */
+
+/** @type {Record<import('../relay/tunnel.js').TunnelStatus['state'], string>} */
+const RELAY_STATE_TEXT = { off: '未启用', connecting: '正在连接…', online: '已连接', retrying: '连接失败，稍后自动重试', stopped: '已停止' }
+
+/** @param {RelayView} r @param {string} csrf */
+function relaySection(r, csrf) {
+  const s = r.status
+  const stateClass = s.state === 'online' ? 'ok' : s.state === 'retrying' || s.state === 'stopped' ? 'bad' : ''
+  const lines = [`<tr><th>状态</th><td><span id="relay-state" data-state="${escapeHtml(s.state)}" class="${stateClass}">${escapeHtml(RELAY_STATE_TEXT[s.state])}</span>${
+    s.problem ? `<br><span class="muted">${escapeHtml(s.problem)}</span>` : ''}</td></tr>`]
+  if (s.endpoint) lines.push(`<tr><th>手机连接的地址</th><td class="mono fp">${escapeHtml(s.endpoint.host)}:${escapeHtml(s.endpoint.port)}</td></tr>`)
+  lines.push(`<tr><th>relayId</th><td class="mono fp">${escapeHtml(r.relayId)}</td></tr>`)
+  const configured = r.url !== undefined
+  const tokenHint = r.hasToken ? '已设置；留空表示不修改' : 'kite-relay token 打印的 token'
+  const manage = configured
+    ? `<p class="actions"><form method="post" action="/relay/clear">${csrf}<button class="secondary">停止使用中继</button></form>
+      <form method="post" action="/relay/reset-id">${csrf}<button class="secondary">重置 relayId</button></form></p>
+      <p class="muted">重置 relayId 后，手机经中继的地址会变，要先在局域网里连上一次电脑才能拿到新地址。只有 relayId 被别的电脑占用时才需要重置。</p>`
+    : ''
+  return `<p class="muted">离开局域网时，手机通过你自己部署的中继连接这台电脑（部署方法见仓库的 relay/README.md）。中继只转发加密后的数据，看不到内容。配对仍然只能在局域网进行。</p>
+<table class="manual">${lines.join('')}</table>
+<form method="post" action="/relay/save" class="relay">${csrf}
+  <label>中继地址<input name="url" class="mono" placeholder="wss://relay.example.com" value="${escapeHtml(r.url ?? '')}" required></label>
+  <label>中继指纹<input name="fingerprint" class="mono" placeholder="kite-relay 打印的 fingerprint" value="${escapeHtml(r.fingerprint ?? '')}" required></label>
+  <label>登记 token<input name="token" type="password" class="mono" autocomplete="off" placeholder="${escapeHtml(tokenHint)}"${r.hasToken ? '' : ' required'}></label>
+  <button>${configured ? '保存并重新连接' : '保存并连接'}</button>
+</form>
+${manage}`
+}
 
 /**
  * @param {AdminView} v
@@ -122,6 +162,8 @@ ${refresh}
   button.secondary{background:#f6f8fa;color:#1f2328;border-color:#d0d7de} button.danger{background:#fff;color:#cf222e;border-color:#cf222e;padding:2px 10px}
   .notice{background:#ddf4ff;border:1px solid #54aeff;border-radius:6px;padding:8px 12px}
   .fp{font-size:14px;word-break:break-all}
+  form.relay label{display:block;margin:8px 0;font-size:14px;color:#656d76} form.relay input{display:block;width:100%;box-sizing:border-box;font-size:14px;padding:6px 8px;margin-top:2px;border:1px solid #d0d7de;border-radius:6px}
+  .actions form{display:inline-block;margin-right:8px}
 </style></head><body>
 <h1>Kite · 手机配对</h1>
 ${v.notice ? `<p class="notice">${escapeHtml(v.notice)}</p>` : ''}
@@ -130,6 +172,7 @@ ${addressChooser}
 ${pairingSection}
 <h2>已配对的设备</h2>
 <table><tr><th>名称</th><th>平台</th><th>配对时间</th><th>最近使用</th><th></th></tr>${deviceRows}</table>
+${v.relay ? `<h2>中继</h2>\n${relaySection(v.relay, csrf)}` : ''}
 <h2>这台电脑</h2>
 <table class="manual">
   <tr><th>名称</th><td>${escapeHtml(v.hostName)}</td></tr>

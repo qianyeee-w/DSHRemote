@@ -47,9 +47,10 @@ function rejectUpgrade(socket, status, code, message, headers = {}) {
 }
 
 /**
- * 把实时流挂到局域网 HTTPS 服务上。
+ * 把实时流挂到 HTTPS 服务上。可以同时挂在局域网服务和中继服务（server/https.js 的 createRelayServer）上，
+ * 每台设备的连接数上限两边合起来算。
  * @param {{
- *   server: import('node:https').Server,
+ *   server: import('node:https').Server | readonly import('node:https').Server[],
  *   devices: import('../pairing/devices.js').DeviceRegistry,
  *   hub: StreamHub,
  *   unavailable: import('../backend.js').UnavailableText,
@@ -173,11 +174,12 @@ export function attachStream({ server, devices, hub, unavailable, audit, pingInt
   const offRevoke = devices.onRevoke((deviceId) => {
     for (const ws of byDevice.get(deviceId) ?? []) ws.close(CLOSE_REVOKED, 'token revoked')
   })
-  server.on('upgrade', onUpgrade)
+  const servers = Array.isArray(server) ? server : [server]
+  for (const s of servers) s.on('upgrade', onUpgrade)
 
   return {
     close: () => {
-      server.off('upgrade', onUpgrade)
+      for (const s of servers) s.off('upgrade', onUpgrade)
       offRevoke()
       for (const set of byDevice.values()) for (const ws of set) ws.terminate()
       wss.close()

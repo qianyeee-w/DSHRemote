@@ -34,6 +34,7 @@
     "contract": "node test/contract/contract.mjs",
     "capture-fixtures": "node test/contract/capture-fixtures.mjs",
     "e2e": "node test/e2e/e2e.mjs",
+    "relay-e2e": "node test/e2e/relay-e2e.mjs",
     "dev-server": "node scripts/dev-server.mjs",
     "dev-server-check": "node test/dev-server/dev-server-check.mjs",
     "pack": "node scripts/pack.mjs"

@@ -16,6 +16,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { hostname } from 'node:os'
 import { renderAdminPage } from './page.js'
 import { lanAddresses } from './addresses.js'
+import { RelaySettingsError } from '../relay/settings.js'
 
 const FORM_BODY_LIMIT = 4 * 1024
 const SECURITY_HEADERS = Object.freeze({
@@ -67,8 +68,18 @@ async function readForm(req) {
  * @property {import('../pairing/devices.js').DeviceRegistry} devices
  * @property {() => { fingerprint: string, lanPort: number, lanBind: string, pluginVersion: string, backend: import('../backend.js').BackendView }} info
  * @property {(event: string, detail?: Record<string, string>) => void} [audit]
+ * @property {AdminRelay} [relay] 中继一栏；没有时配对页不显示中继
  * @property {() => import('./addresses.js').LanAddress[]} [addresses] 测试时注入
  * @property {string} [host] 监听地址，只用于测试；默认且只应为 127.0.0.1
+ */
+
+/**
+ * 配对页对中继配置的操作。保存的配置不合法时抛出 RelaySettingsError，它的 message 直接显示在页面上（不含 token）。
+ * @typedef {object} AdminRelay
+ * @property {() => import('./page.js').RelayView} view
+ * @property {(input: { url: string, fingerprint: string, token: string }) => Promise<void>} save
+ * @property {() => Promise<void>} clear
+ * @property {() => Promise<void>} resetId
  */
 
 /**
@@ -77,6 +88,33 @@ async function readForm(req) {
  * @property {() => number} port
  * @property {() => Promise<void>} close
  */
+
+/**
+ * 中继一栏的三个操作，返回给用户看的提示。
+ * @param {AdminRelay} relay @param {string} path @param {URLSearchParams} form
+ * @param {((event: string, detail?: Record<string, string>) => void) | undefined} audit
+ * @returns {Promise<string>}
+ */
+async function relayAction(relay, path, form, audit) {
+  try {
+    if (path === '/relay/save') {
+      await relay.save({ url: form.get('url') ?? '', fingerprint: form.get('fingerprint') ?? '', token: form.get('token') ?? '' })
+      audit?.('admin.relay-saved')
+      return '已保存中继配置，正在连接'
+    }
+    if (path === '/relay/clear') {
+      await relay.clear()
+      audit?.('admin.relay-cleared')
+      return '已停止使用中继'
+    }
+    await relay.resetId()
+    audit?.('admin.relay-id-reset')
+    return '已重置 relayId。手机要先在局域网里连上一次电脑，才能拿到新的中继地址'
+  } catch (error) {
+    if (error instanceof RelaySettingsError) return error.message
+    throw error
+  }
+}
 
 /**
  * @param {AdminServerOptions} options
@@ -153,6 +191,7 @@ export async function startAdminServer(options) {
         pairing: options.codes.status(),
         devices: options.devices.list(),
         notice,
+        ...(options.relay ? { relay: options.relay.view() } : {}),
       })
       notice = undefined
       res.writeHead(200, { ...SECURITY_HEADERS, 'content-type': 'text/html; charset=utf-8' })
@@ -160,7 +199,8 @@ export async function startAdminServer(options) {
       return
     }
 
-    const actions = ['/pair-code', '/pair-code/cancel', '/devices/revoke']
+    const relayActions = options.relay ? ['/relay/save', '/relay/clear', '/relay/reset-id'] : []
+    const actions = ['/pair-code', '/pair-code/cancel', '/devices/revoke', ...relayActions]
     if (!actions.includes(url.pathname)) { req.resume(); sendText(res, 404, 'not found'); return }
     if (req.method !== 'POST') { req.resume(); sendText(res, 405, 'method not allowed', { allow: 'POST' }); return }
 
@@ -189,6 +229,8 @@ export async function startAdminServer(options) {
     } else if (url.pathname === '/pair-code/cancel') {
       options.codes.clear()
       notice = '已取消配对码'
+    } else if (options.relay && url.pathname.startsWith('/relay/')) {
+      notice = await relayAction(options.relay, url.pathname, form, options.audit)
     } else {
       const deviceId = form.get('deviceId') ?? ''
       const removed = await options.devices.revoke(deviceId)

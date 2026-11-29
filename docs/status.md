@@ -4,7 +4,7 @@
 
 > 给新加入的 agent：读完根目录的 `AGENTS.md` 后读这一份。它记录项目做到了哪里、我们怎么协作，以及开发中踩过的坑。每完成一个阶段或做出重要决定，都要更新这份文件。
 
-最后更新：2026-11-29（中继服务端 A1；协议加入多 agent 和中继；抽出 packages/core；改名为 Kite；发布 v0.1.0；确定下一阶段：改名 Kite、中继、多 agent，ADR 0015–0017；rc.2 走查的问题修进 rc.3；新版界面第一批 A1–A7 和第二批 B1–B6 全部完成，第三批 C1 完成，下一项 C2（图片附件）；M3 进行中：T1–T5 完成，`v0.1.0-rc.1` 已发布；新增开发优先级建议）
+最后更新：2026-11-29（中继电脑端 A2；中继服务端 A1；协议加入多 agent 和中继；抽出 packages/core；改名为 Kite；发布 v0.1.0；确定下一阶段：改名 Kite、中继、多 agent，ADR 0015–0017；rc.2 走查的问题修进 rc.3；新版界面第一批 A1–A7 和第二批 B1–B6 全部完成，第三批 C1 完成，下一项 C2（图片附件）；M3 进行中：T1–T5 完成，`v0.1.0-rc.1` 已发布；新增开发优先级建议）
 
 ## 1. 进度
 
@@ -48,6 +48,8 @@
 **协议加入多 agent 和中继（2026-11-29，只改文档）**：`protocol.md` 改为「App ↔ 电脑端」（DSH 插件和 host 两种实现），新增的部分都标「待实现」，属于协议 v1 的兼容扩展，现有 App 和插件不用改。多 agent：`/v1/info` 的 `agents`（`id`、`version`、`capabilities`，第一项是默认 agent；没有 `agents` 的旧电脑端当作只有 DSH、能力全有），会话摘要的 `agent` 和 `readOnly`，`POST /v1/sessions` 的 `agent`，`/v1/models`、`/v1/permission-presets` 的 `?agent=`，审批的 `choices`（`allow-always`），错误码 `AGENT_*`、`NOT_SUPPORTED`、`SESSION_READ_ONLY`。中继：protocol.md 1.1，电脑在中继上的编号叫 `relayId`（ADR 0016 的 `hostId`，和 App 内部的 `hostId` 区分），中继地址**不放进配对二维码**，由需要认证的 `GET /v1/addresses` 提供（现有 App 拒绝多出字段的二维码；ADR 0016 末尾有补充说明），经中继配对返回 `403 PAIRING_LAN_ONLY`；`security.md` 新增「中继」一节。中继和电脑端之间的控制消息不经过 App，放到中继线第一步写进 `docs/relay-protocol.md`。下一步：中继（线 A）和 host（线 B）两条线同时开发，各用一个 worktree，动手前各自先给方案。
 
 **中继 A1：服务端（2026-11-29，ADR 0016）**：线 A 分三步：A1 中继服务端、A2 电脑端隧道（`packages/core`）和 `/v1/addresses`、A3 App 的地址列表和选路。A1 完成：`docs/relay-protocol.md`（中继 ↔ 电脑端：按 SNI 分流，控制连接 `/v1/host` 登记 `relayId`、收 `incoming`，数据连接 `/v1/conn/<connId>` 原样转发；中继用自签名证书，电脑端按指纹固定）；`relay/`（Go 1.27 + `coder/websocket`，镜像 `FROM scratch` 约 11 MB，非 root、只读文件系统可运行），部署说明在 `relay/README.md`。测试用真实的 TLS 和 WebSocket 模拟电脑和手机，覆盖 ADR 0016 要求的反向用例；SNI 解析有 fuzz 测试；CI 新增 `relay.yml`（含 `-race`，开发机没有 gcc，只在 CI 上跑）。开发机上的 Go 装在 `~/.local/go`。用户还没有部署到 VPS。下一步 A2。
+
+**中继 A2：电脑端隧道（2026-11-29）**：`packages/core/src/relay/`。用户在本机配对页的「中继」一栏填中继地址、指纹和登记 token，保存在数据目录的 `relay.json`（0600，不进 DSH 的配置文件；token 留空表示沿用；可以停止使用、重置 relayId）。隧道先核对中继指纹再发 token，登记、退避重连（401 停止，4000 至少等 60 秒），每个 incoming 开一条数据连接（写入按 32 KB 切帧），交给 `createRelayServer`：一个不监听端口、证书和路由都和局域网相同的 HTTPS 服务，它收到的请求在 `server/origin.js` 标记为非局域网，`POST /v1/pair` 返回 `403 PAIRING_LAN_ONLY`。实时流同时挂在两个服务上，每台设备的连接数上限合起来算。新接口 `GET /v1/addresses`（最近一次登记的地址，中继断开时照样返回）。测试：core 用 Node 写的假中继测隧道协议（含指纹不对时 token 不发出、401 停止重连等反向用例）；`npm run relay-e2e` 用真实的 Go 中继 + 真实 dsh web（`relay-dns.mjs` 预加载进 dsh web，把 relay.test 解析到本机，插件代码里没有测试开关），CI 在插件的真实 DSH 那一步里跑（Windows 和 Linux）。配对页上多了一个 `data-state`（`id="relay-state"`），脚本读后端状态时一律按 `id="backend-state"` 匹配。下一步 A3（App）。
 
 **改名为 Kite（2026-11-29，ADR 0015）**：`v0.1.0` 之后的第一个改动，只做改名。applicationId 和 Kotlin 包名改为 `io.github.qianyeeew.kite`；插件名 `kite`，数据目录 `<DSH_HOME>/kite/`；配对链接 `kite://pair?…`；安装包 `kite-X.Y.Z.apk`、`kite-plugin-X.Y.Z.tgz`；Gradle 属性 `kite.version`，签名环境变量 `KITE_*`。**保留不变**：签名密钥的别名 `dshremote` 和默认目录 `~/dshremote-release-key`（改了要重新生成或修改密钥），GitHub Secrets 的名字，录制样本 `plugin/test/fixtures/`，0015 之前的 ADR、调研记录和旧计划（历史记录）。升级方式：手机卸载旧 App 装新 App，DSH 里卸载旧插件装新插件，重新配对一次。下面的历史记录仍使用旧名。
 

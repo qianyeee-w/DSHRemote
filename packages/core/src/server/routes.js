@@ -9,6 +9,7 @@ import { hostname } from 'node:os'
 import { readJsonBody, requireString, BodyError } from './body.js'
 import { DeviceLimitError } from '../pairing/devices.js'
 import { BackendUnavailableError, FacadeError } from '../backend.js'
+import { isLanRequest } from './origin.js'
 
 export const PROTOCOL_VERSION = 1
 
@@ -52,8 +53,15 @@ export function sendError(res, status, code, message, headers = {}) {
  * @property {import('../pairing/devices.js').DeviceRegistry} devices
  * @property {import('../backend.js').Backend} facade 外观层，路由只通过它访问后端
  * @property {(event: string, detail?: Record<string, string>) => void} [audit] 记录安全相关事件（不含任何秘密）
+ * @property {() => readonly ConnectionAddress[]} [addresses] 除局域网外还能通过哪些地址连接（GET /v1/addresses）。
+ *   没有提供时为空列表
  * @property {(sessionId: string) => void} [sessionChanged] 切换模型或权限模式成功后调用。后端不一定为这些操作发出事件，
  *   由它通知实时流立即重新读取会话列表，手机上的会话摘要才能马上更新（否则要等定时刷新）
+ */
+
+/**
+ * 连接地址（protocol.md 第 4 节「连接地址」）。目前只有中继。
+ * @typedef {{ kind: 'relay', host: string, port: number }} ConnectionAddress
  */
 
 /**
@@ -98,6 +106,13 @@ export const ROUTES = Object.freeze([
     path: '/v1/pair',
     auth: false,
     async handle(req, res, ctx) {
+      // 配对只在局域网提供（protocol.md 1.1）：经中继的请求不读请求体、不检查配对码、不计入输错次数
+      if (!isLanRequest(req)) {
+        req.resume()
+        ctx.audit?.('pair.rejected', { reason: 'not-lan' })
+        sendError(res, 403, 'PAIRING_LAN_ONLY', '配对只能在局域网内进行，请让手机连上和电脑相同的网络后再配对')
+        return
+      }
       const body = await readJsonBody(req, { limit: PAIR_BODY_LIMIT })
       // 先校验所有字段，格式不对的请求不消耗配对码的尝试次数
       const code = requireString(body, 'code', { max: 32 })
@@ -152,6 +167,14 @@ export const ROUTES = Object.freeze([
       ctx.audit?.('device.self-revoked', { deviceId: device.deviceId })
       res.writeHead(204, { 'cache-control': 'no-store' })
       res.end()
+    },
+  },
+  {
+    method: 'GET',
+    path: '/v1/addresses',
+    auth: true,
+    handle(_req, res, ctx) {
+      sendJson(res, 200, { addresses: ctx.addresses?.() ?? [] })
     },
   },
   {

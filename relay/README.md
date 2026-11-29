@@ -2,7 +2,7 @@
 
 中继让手机离开家里的 Wi-Fi 也能连上电脑。它部署在你自己的一台有公网 IP 的服务器（VPS）上，**只转发加密后的字节**：手机和电脑之间的 TLS 直接完成，中继看不到会话内容，也拿不到设备 token（[ADR 0016](../docs/decisions/0016-relay-transport.md)、[security.md「中继」](../docs/security.md)）。
 
-> 电脑端（DSH 插件）和 App 接入中继的部分还在开发中。现在可以先把中继部署好。
+> 电脑端（DSH 插件）已经支持中继；App 还在开发中，暂时还不会经中继连接。
 
 ## 需要准备
 
@@ -41,7 +41,9 @@ docker compose logs kite-relay | grep fingerprint
 #   … msg="kite-relay started" … fingerprint=onRXnIKST6CoT_Aqk15z8HpQgWkqcKhyzgEVVJ8pn14
 ```
 
-电脑端的中继配置需要三项：地址 `wss://relay.example.com`、指纹（上面的 `fingerprint`）、token。
+然后在电脑上打开 Kite 的本机配对页（`http://127.0.0.1:3191/`），在「中继」一栏填三项：中继地址 `wss://relay.example.com`（换了端口就写上端口）、中继指纹（上面的 `fingerprint`）、登记 token，点「保存并连接」。状态变成「已连接」，下面会显示手机连接的地址 `<relayId>.relay.example.com`。
+
+手机不用重新配对：App 在局域网里连上电脑时会自动拿到中继地址。
 
 ## 安全须知
 

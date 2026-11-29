@@ -24,10 +24,11 @@
   - 只有重新生成密钥时指纹才会变，这时所有手机都要重新配对。
 - App 不使用系统的证书信任链，**只校验指纹**。App 也不比对主机名：用户可能用 IP、主机名或 Tailscale 地址连接，同一台电脑的地址还会变化。App 的主机名校验（HostnameVerifier）改为**再比对一次指纹**，不能写成全部放行，见 `security.md`「App 端的证书校验」。
 
-### 1.1 经中继连接（待实现，ADR 0016）
+### 1.1 经中继连接（ADR 0016；电脑端已实现，App 待实现）
 
 离开局域网时，App 可以通过用户自己部署的中继连接电脑端。中继只转发字节，**TLS 仍然在 App 和电脑端之间直接完成**。
 
+- 用户在电脑的本机配对页上填写中继地址、中继指纹和登记 token（保存在数据目录的 `relay.json`，不进 DSH 的配置文件）。电脑端和中继之间的接口见 [relay-protocol.md](relay-protocol.md)。
 - 电脑端主动连到中继，登记一个 `relayId`（ADR 0016 中叫 `hostId`）。App 里的 `hostId` 是手机自己给每台已配对电脑起的编号，和 `relayId` 无关。
 - App 用 TLS 连接 `<relayId>.<中继域名>:<端口>`（端口默认 443），SNI 就是这个主机名。中继按 SNI 找到电脑端，之后原样转发。
 - 证书指纹、设备 token、所有 `/v1/*` 接口和实时流都和局域网完全一样：指纹不对照样拒绝连接，中继看不到内容，也冒充不了电脑。App 仍然不比对主机名，只校验指纹。
@@ -85,7 +86,7 @@ App 先连接服务器取得证书，计算出指纹，用**大号字体显示�
 - App 把 token 和指纹保存在 Android Keystore 加密的存储里。
 - 字段要求：`code` 为字符串；`deviceName` 1–64 个字符，不能包含控制字符；`platform` 为小写字母开头的 `[a-z0-9-]`，最长 16 个字符（目前只有 `android`）；`appVersion` 为 `[0-9A-Za-z.+-]`，最长 32 个字符。请求体最大 4 KB，`Content-Type` 必须是 `application/json`。
 - 错误：配对码错误、已过期或不存在时返回 `400 PAIRING_CODE_INVALID`（不区分这几种情况）；锁定期间返回 `429 PAIRING_LOCKED`，并带上 `Retry-After`（秒）；已配对设备达到上限（20 台）时返回 `409 PAIRING_DEVICE_LIMIT`。
-- 经中继请求时返回 `403 PAIRING_LAN_ONLY`（1.1，待实现）：不检查配对码，不计入输错次数。
+- 经中继请求时返回 `403 PAIRING_LAN_ONLY`（1.1）：不读请求体，不检查配对码，不计入输错次数。
 
 ### 2.5 本机配对页
 
@@ -110,7 +111,7 @@ App 先连接服务器取得证书，计算出指纹，用**大号字体显示�
 | POST | `/v1/pair` | 无需认证 | 见 2.4 |
 | GET | `/v1/me` | 需要 | 当前设备的信息：`{ deviceId, name, platform, createdAt }` |
 | DELETE | `/v1/me` | 需要 | 设备自行取消配对，成功返回 `204`，之后 token 立即失效 |
-| GET | `/v1/addresses` | 需要 | 待实现。除局域网外还能通过哪些地址连接这台电脑：`{ addresses: [...] }`，见下方「连接地址」 |
+| GET | `/v1/addresses` | 需要 | 除局域网外还能通过哪些地址连接这台电脑：`{ addresses: [...] }`，见下方「连接地址」 |
 | GET | `/v1/workspaces` | 需要 | 工作区列表：`{ workspaces: [{ workspaceId, title, path }] }` |
 | GET | `/v1/directories?path=<绝对路径>` | 需要 | 浏览电脑的一级目录，省略 path 时为用户主目录；见下方「创建／导入项目」 |
 | POST | `/v1/directories` | 需要 | 在已有父目录下创建一个子目录：`{ path, name }` → `{ path }` |
@@ -180,7 +181,7 @@ App 先连接服务器取得证书，计算出指纹，用**大号字体显示�
 - `GET /v1/models?agent=<id>`、`GET /v1/permission-presets?agent=<id>`：这个 agent 的列表，各个 agent 的模型和权限模式互不相同。省略 `agent` 时返回默认 agent 的列表。不认识的 `id` 返回 `400 BAD_REQUEST`，agent 没有这项能力时返回 `501 NOT_SUPPORTED`。切换模型和权限模式时，取值必须来自**会话所属 agent** 的列表。
 - 某个 agent 暂时不可用（例如程序没装、启动失败）时，涉及它的请求返回 `503 AGENT_UNAVAILABLE`；其他 agent 不受影响，实时流也不断开。DSH 插件仍然使用 `DSH_UNAVAILABLE`、`DSH_ERROR`、`DSH_INCOMPATIBLE`，App 把它们和对应的 `AGENT_*` 同样处理。
 
-**连接地址**（待实现，ADR 0016）
+**连接地址**（ADR 0016；电脑端已实现，App 待实现）
 
 `GET /v1/addresses` 返回除局域网外还能通过哪些地址连接这台电脑：
 
@@ -484,7 +485,7 @@ DSH 重启（端口会变）时插件也会重启，连接会断开；DSH 启动
 | `PAIRING_CODE_INVALID` | 400 | 配对码错误或已过期 |
 | `PAIRING_LOCKED` | 429 | 输错次数过多，接口暂时锁定（带 `Retry-After`） |
 | `PAIRING_DEVICE_LIMIT` | 409 | 已配对设备达到上限（20 台） |
-| `PAIRING_LAN_ONLY` | 403 | 经中继调用了配对接口；配对只在局域网提供（1.1，待实现） |
+| `PAIRING_LAN_ONLY` | 403 | 经中继调用了配对接口；配对只在局域网提供（1.1） |
 | `ATTENTION_RESOLVED` | 409 | 这项审批或提问已经在别处处理掉了 |
 | `SESSION_READ_ONLY` | 409 | 会话只读，不能操作（5.1，待实现） |
 | `DSH_UNAVAILABLE` | 503 | DSH 还没启动完成，或插件暂时连不上 DSH |

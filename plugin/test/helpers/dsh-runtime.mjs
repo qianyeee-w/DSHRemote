@@ -99,6 +99,7 @@ export function installDsh(fallbackDir) {
  * @property {number | undefined} pid dsh web 进程的 pid
  * @property {Promise<number | null>} exited dsh web 进程退出时完成（值为退出码）
  * @property {(options?: { keepFiles?: boolean }) => Promise<void>} stop keepFiles：只停止进程，保留目录
+ * @property {() => string} output dsh web 到目前为止的全部输出（stdout 和 stderr）
  */
 
 /**
@@ -183,8 +184,8 @@ export async function startDshWeb(options) {
     const exited = new Promise((resolveExit) => started.once('exit', (code) => resolveExit(code)))
     /** 错误信息里带出 DSH 的输出时，去掉其中的启动 token（安全红线 5） */
     const redact = (/** @type {string} */ text) => text.slice(-2000).replace(/token=[A-Za-z0-9_-]+/g, 'token=<redacted>')
+    let output = ''
     const launch = await new Promise((resolveLaunch, reject) => {
-      let output = ''
       const timer = setTimeout(() => reject(new Error(`等待 dsh web 启动超时，输出：\n${redact(output)}`)), STARTUP_TIMEOUT_MS)
       /** @param {Buffer} chunk */
       const onData = (chunk) => {
@@ -196,7 +197,7 @@ export async function startDshWeb(options) {
       started.stderr?.on('data', onData)
       started.on('exit', (code) => { clearTimeout(timer); reject(new Error(`dsh web 提前退出（code=${code}），输出：\n${redact(output)}`)) })
     })
-    return { launch, dshHome, workspace, version: dsh.version, work, pid: started.pid, exited, stop }
+    return { launch, dshHome, workspace, version: dsh.version, work, pid: started.pid, exited, stop, output: () => output }
   } catch (error) {
     await stop()
     throw error

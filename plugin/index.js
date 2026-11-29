@@ -9,7 +9,9 @@ import { parseConfig } from '@kite/core/config.js'
 import { openPluginStorage } from './src/dsh/home.js'
 import { DSH_CONFLICT_HINT, dshDescriptor, dshView } from './src/dsh/descriptor.js'
 import { loadOrCreateIdentity } from '@kite/core/tls/identity.js'
-import { startLanServer } from '@kite/core/server/https.js'
+import { startLanServer, createRelayServer } from '@kite/core/server/https.js'
+import { RelayStore } from '@kite/core/relay/settings.js'
+import { RelayTunnel } from '@kite/core/relay/tunnel.js'
 import { createRouter } from '@kite/core/server/routes.js'
 import { PairingCodes } from '@kite/core/pairing/codes.js'
 import { DeviceRegistry } from '@kite/core/pairing/devices.js'
@@ -101,6 +103,8 @@ async function start(ctx, config, log) {
     const backend = dshDescriptor(() => dshVersion)
     const codes = new PairingCodes()
     const devices = await DeviceRegistry.open(storage)
+    // 中继（ADR 0016）：配置由用户在配对页上填写，保存在 relay.json；没有配置时不连接
+    const relayStore = await RelayStore.open(storage)
     /** @param {string} event @param {Record<string, string>} [detail] */
     const audit = (event, detail) => log('info', `${event}${detail ? ` ${JSON.stringify(detail)}` : ''}`)
     const router = createRouter(
@@ -112,6 +116,11 @@ async function start(ctx, config, log) {
         devices,
         // 审计信息只记录事件和设备标识，不包含 token 或配对码
         audit,
+        // GET /v1/addresses：最近一次登记成功时中继给出的地址，中继暂时断开时照样返回
+        addresses: () => {
+          const { config, registered } = relayStore.state
+          return config && registered ? [{ kind: /** @type {const} */ ('relay'), host: registered.host, port: registered.port }] : []
+        },
         // 切换模型和权限模式后立即推送新的会话摘要
         sessionChanged: () => hub.refreshSoon(),
       },
@@ -128,7 +137,16 @@ async function start(ctx, config, log) {
       log('error', failure.message)
       throw failure
     }
-    const stream = attachStream({ server: lan.server, devices, hub, unavailable: backend.unavailable, audit })
+    // 经中继进来的连接用单独的服务对象处理（不监听端口），它收到的请求都是非局域网连接，不提供配对
+    const relayServer = createRelayServer({ identity, handler: router })
+    const tunnel = new RelayTunnel({
+      onConnection: relayServer.accept,
+      onRegistered: (endpoint) => {
+        relayStore.setRegistered(endpoint).catch((error) => log('warn', `保存中继地址失败：${error instanceof Error ? error.message : String(error)}`))
+      },
+      log: (level, message) => log(level, message),
+    })
+    const stream = attachStream({ server: [lan.server, relayServer.server], devices, hub, unavailable: backend.unavailable, audit })
     let admin
     try {
       admin = await startAdminServer({
@@ -143,9 +161,19 @@ async function start(ctx, config, log) {
           pluginVersion: PLUGIN_VERSION,
           backend: dshView(dshVersion, dsh.status().state),
         }),
+        relay: {
+          view: () => {
+            const { config, relayId } = relayStore.state
+            return { url: config?.url, fingerprint: config?.fingerprint, hasToken: config !== undefined, relayId, status: tunnel.status() }
+          },
+          save: async (input) => { await relayStore.saveConfig(input); tunnel.configure(relayStore.state) },
+          clear: async () => { await relayStore.clearConfig(); tunnel.configure(relayStore.state) },
+          resetId: async () => { await relayStore.resetRelayId(); tunnel.configure(relayStore.state) },
+        },
       })
     } catch (error) {
       stream.close()
+      relayServer.close()
       hub.close()
       attention.close()
       await lan.close()
@@ -154,7 +182,8 @@ async function start(ctx, config, log) {
       log('error', failure.message)
       throw failure
     }
-    log('info', `已加载。局域网 HTTPS：${config.lanBind}:${lan.port()}，证书指纹：${identity.fingerprint}，配对页：${admin.url}`)
+    tunnel.configure(relayStore.state)
+    log('info', `已加载。局域网 HTTPS：${config.lanBind}:${lan.port()}，证书指纹：${identity.fingerprint}，配对页：${admin.url}${relayStore.state.config ? `，中继：${relayStore.state.config.url}` : ''}`)
 
     if (config.openAdminOnFirstRun) {
       const state = /** @type {{ adminOpenedAt?: number } | undefined} */ (await storage.readJson(STATE_FILE))
@@ -168,6 +197,8 @@ async function start(ctx, config, log) {
 
     const adminServer = admin
     return async () => {
+      tunnel.close()
+      relayServer.close()
       stream.close()
       hub.close()
       attention.close()

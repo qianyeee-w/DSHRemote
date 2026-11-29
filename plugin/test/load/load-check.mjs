@@ -121,7 +121,7 @@ async function checkAdminPage(dshHome) {
     let state = ''
     for (let attempt = 0; attempt < 40; attempt++) {
       const again = /** @type {{ body: string }} */ (await request(base, '/'))
-      state = again.body.match(/data-state="([a-z]+)"/)?.[1] ?? ''
+      state = again.body.match(/id="backend-state" data-state="([a-z]+)"/)?.[1] ?? ''
       if (state === 'ready') break
       await new Promise((r) => setTimeout(r, 500))
     }

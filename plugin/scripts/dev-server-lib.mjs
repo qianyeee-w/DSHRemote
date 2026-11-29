@@ -60,7 +60,7 @@ export function parsePairingCode(html) {
 
 /** 插件到 DSH 的连接状态。 @param {string} html */
 export function parseDshState(html) {
-  return html.match(/data-state="([a-z]+)"/)?.[1]
+  return html.match(/id="backend-state" data-state="([a-z]+)"/)?.[1]
 }
 
 /**

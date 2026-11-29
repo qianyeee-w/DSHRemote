@@ -27,16 +27,18 @@ function peerFingerprint(socket) {
 
 /**
  * 建立一条已经通过指纹校验的 TLS 连接。
- * @param {{ host: string, port: number, fingerprint: string, minVersion?: import('node:tls').SecureVersion, maxVersion?: import('node:tls').SecureVersion }} options
+ * servername：TLS 握手里的 SNI，经中继连接时是 <relayId>.<中继域名>（host 是中继的地址）。
+ * @param {{ host: string, port: number, fingerprint: string, servername?: string, minVersion?: import('node:tls').SecureVersion, maxVersion?: import('node:tls').SecureVersion }} options
  * @returns {Promise<import('node:tls').TLSSocket>}
  */
-export function connectPinned({ host, port, fingerprint, minVersion, maxVersion }) {
+export function connectPinned({ host, port, fingerprint, servername, minVersion, maxVersion }) {
   return new Promise((resolve, reject) => {
     const socket = tls.connect({
       host,
       port,
       // 不使用证书链校验；改为下面的指纹校验（与 App 的做法一致）
       rejectUnauthorized: false,
+      ...(servername ? { servername } : {}),
       ...(minVersion ? { minVersion } : {}),
       ...(maxVersion ? { maxVersion } : {}),
     })
@@ -60,7 +62,7 @@ export function connectPinned({ host, port, fingerprint, minVersion, maxVersion 
 
 /**
  * 通过指纹固定的连接发出一个 HTTP 请求。
- * @param {{ host: string, port: number, fingerprint: string, method?: string, path: string, headers?: Record<string, string>, body?: string }} options
+ * @param {{ host: string, port: number, fingerprint: string, servername?: string, method?: string, path: string, headers?: Record<string, string>, body?: string }} options
  * @returns {Promise<{ status: number, headers: import('node:http').IncomingHttpHeaders, body: string, raw: Buffer, json: () => any }>}
  */
 export async function pinnedRequest(options) {
@@ -91,12 +93,12 @@ export async function pinnedRequest(options) {
 /**
  * 通过指纹固定的连接打开 WebSocket（模拟 App 连接 /v1/stream）。
  * 握手被拒绝时 reject，错误中带 HTTP 状态码（error.status）。
- * @param {{ host: string, port: number, fingerprint: string, path?: string, headers?: Record<string, string> }} options
+ * @param {{ host: string, port: number, fingerprint: string, servername?: string, path?: string, headers?: Record<string, string> }} options
  * @returns {Promise<import('ws').WebSocket>}
  */
-export async function pinnedWebSocket({ host, port, fingerprint, path = '/v1/stream', headers = {} }) {
+export async function pinnedWebSocket({ host, port, fingerprint, servername, path = '/v1/stream', headers = {} }) {
   const { default: WebSocket } = await import('ws')
-  const socket = await connectPinned({ host, port, fingerprint })
+  const socket = await connectPinned({ host, port, fingerprint, ...(servername ? { servername } : {}) })
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`wss://${host}:${port}${path}`, { headers, createConnection: () => socket, perMessageDeflate: false })
     ws.once('open', () => resolve(ws))

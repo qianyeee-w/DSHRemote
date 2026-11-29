@@ -6,6 +6,8 @@ on:
     paths:
       - 'plugin/**'
       - 'packages/core/**'
+      # 中继的端到端测试（relay-e2e）用 relay/ 的 Go 代码
+      - 'relay/**'
       - 'package.json'
       - 'package-lock.json'
       - 'android/app/src/sharedTest/resources/plugin-certs/**'
@@ -14,6 +16,8 @@ on:
     paths:
       - 'plugin/**'
       - 'packages/core/**'
+      # 中继的端到端测试（relay-e2e）用 relay/ 的 Go 代码
+      - 'relay/**'
       - 'package.json'
       - 'package-lock.json'
       - 'android/app/src/sharedTest/resources/plugin-certs/**'
@@ -75,7 +79,7 @@ jobs:
       - run: npm test
 
   load:
-    name: load (source + package) + contract + e2e + dev-server in real dsh web (${{ matrix.os }})
+    name: load (source + package) + contract + e2e + relay-e2e + dev-server in real dsh web (${{ matrix.os }})
     needs: check
     strategy:
       fail-fast: false
@@ -92,6 +96,11 @@ jobs:
           cache-dependency-path: package-lock.json
       - run: npm ci
         working-directory: .
+      # 中继的端到端测试要编译 relay/（Go）
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: relay/go.mod
+          cache-dependency-path: relay/go.sum
       # npm 版的 dsh 安装插件时会调用 pnpm
       - run: npm install -g pnpm@10
       - name: Cache DSH install
@@ -115,6 +124,10 @@ jobs:
           DSH_INSTALL_DIR: ${{ runner.temp }}/dsh-install
       # 端到端测试：模拟手机走完配对、实时流、审批和提问、DSH 重启、撤销设备
       - run: npm run e2e
+        env:
+          DSH_INSTALL_DIR: ${{ runner.temp }}/dsh-install
+      # 中继（ADR 0016）：真实的 Go 中继 + dsh web，模拟手机经中继调用接口和实时流，经中继配对被拒绝
+      - run: npm run relay-e2e
         env:
           DSH_INSTALL_DIR: ${{ runner.temp }}/dsh-install
       # 给 App 开发用的 dev-server：启动、配对、流式对话、重启 DSH、撤销、停止后指纹不变

@@ -5,11 +5,17 @@ on:
     branches: [main]
     paths:
       - 'plugin/**'
+      - 'packages/core/**'
+      - 'package.json'
+      - 'package-lock.json'
       - 'android/app/src/sharedTest/resources/plugin-certs/**'
       - '.github/workflows/plugin.yml'
   pull_request:
     paths:
       - 'plugin/**'
+      - 'packages/core/**'
+      - 'package.json'
+      - 'package-lock.json'
       - 'android/app/src/sharedTest/resources/plugin-certs/**'
       - '.github/workflows/plugin.yml'
   workflow_dispatch:
@@ -24,6 +30,8 @@ concurrency:
   group: plugin-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# 依赖用 npm workspaces 装在仓库根目录（packages/core 和 plugin 共用一个 package-lock.json），
+# 其他命令默认在 plugin 下运行
 defaults:
   run:
     working-directory: plugin
@@ -43,17 +51,28 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: plugin/package-lock.json
+          cache-dependency-path: package-lock.json
       - run: npm ci
+        working-directory: .
+      # packages/core：和具体 agent 无关的部分
+      - run: npm run lint
+        working-directory: packages/core
+      - run: npm run typecheck
+        working-directory: packages/core
+      - run: npm test
+        working-directory: packages/core
+      # 用 runner 上预装的浏览器点一遍配对页（Edge 只在 Windows 上测，T10 的问题是在 Edge 上发现的）
+      - run: npm run browser-check
+        working-directory: packages/core
+      - if: runner.os == 'Windows'
+        run: npm run browser-check
+        working-directory: packages/core
+        env:
+          BROWSER_CHANNEL: msedge
+      # plugin：DSH 插件
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
-      # 用 runner 上预装的浏览器点一遍配对页（Edge 只在 Windows 上测，T10 的问题是在 Edge 上发现的）
-      - run: npm run browser-check
-      - if: runner.os == 'Windows'
-        run: npm run browser-check
-        env:
-          BROWSER_CHANNEL: msedge
 
   load:
     name: load (source + package) + contract + e2e + dev-server in real dsh web (${{ matrix.os }})
@@ -70,8 +89,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: plugin/package-lock.json
+          cache-dependency-path: package-lock.json
       - run: npm ci
+        working-directory: .
       # npm 版的 dsh 安装插件时会调用 pnpm
       - run: npm install -g pnpm@10
       - name: Cache DSH install

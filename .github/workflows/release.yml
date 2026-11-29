@@ -80,7 +80,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: plugin/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - name: 还原发布密钥
         env:
@@ -104,10 +104,9 @@ jobs:
         run: node plugin/scripts/release.mjs check-apk --apk android/app/build/outputs/apk/release/app-release.apk --version "$VERSION"
 
       - name: 打插件安装包
-        working-directory: plugin
         run: |
           npm ci
-          npm run pack -- --out "$DIST"
+          npm run pack --workspace plugin -- --out "$DIST"
 
       - name: 整理产物和校验和
         run: |

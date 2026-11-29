@@ -88,16 +88,17 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: plugin/.dsh-compat-pass
-          key: dsh-compat-pass-${{ runner.os }}-${{ matrix.version }}-${{ hashFiles('plugin/index.js', 'plugin/src/**', 'plugin/test/**', 'plugin/scripts/dsh-compat*.mjs', 'plugin/package-lock.json') }}
+          key: dsh-compat-pass-${{ runner.os }}-${{ matrix.version }}-${{ hashFiles('plugin/index.js', 'plugin/src/**', 'plugin/test/**', 'plugin/scripts/dsh-compat*.mjs', 'packages/core/src/**', 'package-lock.json') }}
           lookup-only: true
       - if: steps.passed.outputs.cache-hit != 'true'
         uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: plugin/package-lock.json
+          cache-dependency-path: package-lock.json
       - if: steps.passed.outputs.cache-hit != 'true'
         run: npm ci
+        working-directory: .
       # npm 版的 dsh 安装插件时会调用 pnpm
       - if: steps.passed.outputs.cache-hit != 'true'
         run: npm install -g pnpm@10
@@ -129,7 +130,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: plugin/.dsh-compat-pass
-          key: dsh-compat-pass-${{ runner.os }}-${{ matrix.version }}-${{ hashFiles('plugin/index.js', 'plugin/src/**', 'plugin/test/**', 'plugin/scripts/dsh-compat*.mjs', 'plugin/package-lock.json') }}
+          key: dsh-compat-pass-${{ runner.os }}-${{ matrix.version }}-${{ hashFiles('plugin/index.js', 'plugin/src/**', 'plugin/test/**', 'plugin/scripts/dsh-compat*.mjs', 'packages/core/src/**', 'package-lock.json') }}
       # 让失败在 Actions 页面上显示为红色；issue 由 report 开
       - name: 检测失败
         if: steps.run.outcome == 'failure'

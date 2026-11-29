@@ -242,9 +242,9 @@ DSH 用第一条消息生成会话标题，消息以 Markdown 标题开头时，
 - [x] 每天的兼容性检测在运行；手动指定一个不兼容的版本时开出 issue，同一个版本不重复开（T1：issue #1「DSH 0.2.1-rc.5 兼容性检测失败」，验证后已关闭）
 - [x] 推送标签后，Release 上有签名的 APK、插件安装包和校验和；签名证书指纹检查的反向用例失败（T4）
 - [ ] release 包和 debug 包可以同时安装在手机上
-- [ ] 插件安装包在 Linux 的 `dsh web` 和 Windows 的官方 Desktop 上都能安装；覆盖升级后配对保留（Linux 和 Windows 上的 `dsh web` 已由 CI 覆盖；Windows Desktop 和覆盖升级待 T7）
-- [ ] `README.md`、`docs/user-guide.md`、`docs/release.md` 完成，用户按用户手册从头安装成功
+- [ ] 插件安装包在 Linux 的 `dsh web` 和 Windows 的官方 Desktop 上都能安装；覆盖升级后配对保留（Linux 和 Windows 上的 `dsh web` 已由 CI 覆盖；Windows Desktop 安装已在 rc.3 走查中通过；覆盖升级在发布 `v0.1.0` 后验证）
+- [ ] `README.md`、`docs/user-guide.md`、`docs/release.md` 完成，用户按用户手册从头安装成功（**部分完成**，用户 2026-11-29 决定：README 快速开始和 `release.md` 已写；`user-guide.md` 和截图改名为 Kite 之后再写）
 - [x] 会话标题不再出现「#」（T5）
-- [ ] 在 Windows 官方 Desktop 上，用 release 包走通 `spec-v1.md` 的验收场景 1–7
-- [ ] 记录了不关闭电池优化时的通知表现
+- [x] 在 Windows 官方 Desktop 上，用 release 包走通 `spec-v1.md` 的验收场景 1–7（rc.3，`m3-release-verification.md`）
+- [x] 记录了不关闭电池优化时的通知表现（能收到，`m3-release-verification.md`）
 - [ ] 发布 `v0.1.0`

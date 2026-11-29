@@ -35,11 +35,11 @@ async function step(name, fn) {
 }
 
 const home = mkdtempSync(join(tmpdir(), 'kite-browser-'))
-const devices = await DeviceRegistry.open(await openStorage({ dshHome: home }))
+const devices = await DeviceRegistry.open(await openStorage({ dir: home }))
 const codes = new PairingCodes()
 const admin = await startAdminServer({
   port: 0, codes, devices,
-  info: () => ({ fingerprint: 'A'.repeat(43), lanPort: 3190, lanBind: '0.0.0.0', pluginVersion: 'browser-check', dsh: { version: '0.2.2-rc.1', compatible: true, state: 'ready' } }),
+  info: () => ({ fingerprint: 'A'.repeat(43), lanPort: 3190, lanBind: '0.0.0.0', pluginVersion: 'browser-check', backend: { label: '测试后端', versionText: '1.0.0', state: 'ready' } }),
 })
 const channel = process.env.BROWSER_CHANNEL || 'chrome'
 const browser = await chromium.launch(process.env.BROWSER_PATH ? { executablePath: process.env.BROWSER_PATH } : { channel })

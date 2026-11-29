@@ -14,6 +14,7 @@ import { createRouter } from '../../src/server/routes.js'
 import { PairingCodes, MAX_FAILED_ATTEMPTS } from '../../src/pairing/codes.js'
 import { DeviceRegistry } from '../../src/pairing/devices.js'
 import { openStorage } from '../../src/storage.js'
+import { TEST_BACKEND, TEST_PLUGIN_VERSION } from '../helpers/backend.js'
 import { pinnedRequest } from '../helpers/pinned-client.js'
 
 const keyPem = generatePrivateKeyPem()
@@ -26,13 +27,13 @@ let env
 
 beforeEach(async () => {
   const home = await mkdtemp(join(tmpdir(), 'kite-pair-'))
-  const storage = await openStorage({ dshHome: home })
+  const storage = await openStorage({ dir: join(home, 'kite') })
   const codes = new PairingCodes()
   const devices = await DeviceRegistry.open(storage)
   /** @type {{ event: string, detail?: Record<string, string> }[]} */
   const audit = []
   const router = createRouter({
-    dshStatus: () => ({ version: null, compatible: null }), facade: unusedFacade,
+    pluginVersion: TEST_PLUGIN_VERSION, backend: TEST_BACKEND, facade: unusedFacade,
     codes,
     devices,
     audit: (event, detail) => audit.push({ event, ...(detail ? { detail } : {}) }),

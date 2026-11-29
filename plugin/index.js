@@ -6,7 +6,8 @@
  * 必需的 DSH 服务只有 webServer 和 connection；模型服务 llm 是可选的，只用来读模型能否看图（见 plugin/AGENTS.md、ADR 0014）。
  */
 import { parseConfig } from './src/config.js'
-import { openStorage } from './src/storage.js'
+import { openPluginStorage } from './src/dsh/home.js'
+import { DSH_CONFLICT_HINT, dshDescriptor, dshView } from './src/dsh/descriptor.js'
 import { loadOrCreateIdentity } from './src/tls/identity.js'
 import { startLanServer } from './src/server/https.js'
 import { createRouter } from './src/server/routes.js'
@@ -78,7 +79,7 @@ async function start(ctx, config, log) {
     ctx.effect(() => () => fiber?.dispose?.(), 'kite optional llm')
   }
   await ctx.effect(async () => {
-    const storage = await openStorage()
+    const storage = await openPluginStorage()
     const identity = await loadOrCreateIdentity(storage)
     if (identity.status === 'created') log('warn', '已生成新的 TLS 身份。之前配对过的手机需要重新配对')
     if (identity.status === 'renewed') log('info', `证书已用原私钥重新签发（${identity.renewReason}），指纹不变`)
@@ -97,13 +98,15 @@ async function start(ctx, config, log) {
     const facade = new Facade(dsh, { attention, llm: () => llm })
     const hub = new LiveHub(dsh, facade, attention)
 
+    const backend = dshDescriptor(() => dshVersion)
     const codes = new PairingCodes()
     const devices = await DeviceRegistry.open(storage)
     /** @param {string} event @param {Record<string, string>} [detail] */
     const audit = (event, detail) => log('info', `${event}${detail ? ` ${JSON.stringify(detail)}` : ''}`)
     const router = createRouter(
       {
-        dshStatus: () => dshVersion,
+        pluginVersion: PLUGIN_VERSION,
+        backend,
         facade,
         codes,
         devices,
@@ -121,11 +124,11 @@ async function start(ctx, config, log) {
       hub.close()
       attention.close()
       dsh.close()
-      const failure = listenError('lan', config.lanPort, error)
+      const failure = listenError('lan', config.lanPort, error, { conflictHint: DSH_CONFLICT_HINT })
       log('error', failure.message)
       throw failure
     }
-    const stream = attachStream({ server: lan.server, devices, hub, audit })
+    const stream = attachStream({ server: lan.server, devices, hub, unavailable: backend.unavailable, audit })
     let admin
     try {
       admin = await startAdminServer({
@@ -138,7 +141,7 @@ async function start(ctx, config, log) {
           lanPort: lan.port(),
           lanBind: config.lanBind,
           pluginVersion: PLUGIN_VERSION,
-          dsh: { ...dshVersion, state: dsh.status().state },
+          backend: dshView(dshVersion, dsh.status().state),
         }),
       })
     } catch (error) {
@@ -147,7 +150,7 @@ async function start(ctx, config, log) {
       attention.close()
       await lan.close()
       dsh.close()
-      const failure = listenError('admin', config.adminPort, error)
+      const failure = listenError('admin', config.adminPort, error, { conflictHint: DSH_CONFLICT_HINT })
       log('error', failure.message)
       throw failure
     }

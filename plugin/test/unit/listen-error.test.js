@@ -24,3 +24,8 @@ test('其他监听错误：给出错误码和要检查的配置项', () => {
   assert.match(listenError('admin', 3191, errno('EACCES')).message, /^配对页端口 3191 监听失败（EACCES）.*adminPort$/)
   assert.match(listenError('admin', 3191, new Error('奇怪的错误')).message, /监听失败（奇怪的错误）/)
 })
+
+test('端口被占用时的另一个常见占用者由调用方提供', () => {
+  const message = listenError('lan', 3190, errno('EADDRINUSE'), { conflictHint: '另一个测试后端' }).message
+  assert.match(message, /（常见的是 VS Code 的端口转发，或者另一个测试后端）/)
+})

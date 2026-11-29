@@ -10,6 +10,7 @@ import { renderAdminPage } from '../../src/admin/page.js'
 import {
   DEFAULT_LAN_PORT, defaultHome, startOptions, parseCsrf, parsePairingCode, parseDshState, parseDevices, renderQr, groupFingerprint,
 } from '../../scripts/dev-server-lib.mjs'
+import { dshView } from '../../src/dsh/descriptor.js'
 
 const FINGERPRINT = 'AbCdEfGh1234567890abcdefghijklmnopqrstuvwxy'
 
@@ -18,7 +19,7 @@ function page(overrides = {}) {
   return renderAdminPage({
     csrfToken: 'csrf-token-1',
     pluginVersion: '0.1.0',
-    dsh: { version: '0.2.2-rc.1', compatible: true, state: 'ready' },
+    backend: dshView({ version: '0.2.2-rc.1', compatible: true }, 'ready'),
     hostName: 'dev-box',
     fingerprint: FINGERPRINT,
     lanPort: 3290,
@@ -53,7 +54,7 @@ test('数据目录：环境变量优先，否则放在平台的缓存目录，�
 })
 
 test('从配对页读取 CSRF token、连接状态和配对码', () => {
-  const idle = page({ dsh: { version: '0.2.2-rc.1', compatible: true, state: 'connecting' } })
+  const idle = page({ backend: dshView({ version: '0.2.2-rc.1', compatible: true }, 'connecting') })
   assert.equal(parseCsrf(idle), 'csrf-token-1')
   assert.equal(parseDshState(idle), 'connecting')
   assert.equal(parsePairingCode(idle), undefined)

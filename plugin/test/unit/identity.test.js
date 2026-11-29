@@ -13,7 +13,7 @@ const DAY = 24 * 60 * 60 * 1000
 /** @param {(storage: import('../../src/storage.js').Storage) => Promise<void>} fn */
 async function withStorage(fn) {
   const home = await mkdtemp(join(tmpdir(), 'kite-identity-'))
-  try { await fn(await openStorage({ dshHome: home })) } finally { await rm(home, { recursive: true, force: true }) }
+  try { await fn(await openStorage({ dir: home })) } finally { await rm(home, { recursive: true, force: true }) }
 }
 
 test('第一次运行：生成私钥和证书', async () => {

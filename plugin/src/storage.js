@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * 插件状态文件的读写，统一放在 <DSH_HOME>/kite/ 下。
+ * 状态文件的读写，放在调用方指定的目录下（DSH 插件是 <DSH_HOME>/kite/，见 src/dsh/home.js）。
  *
  * - 原子写入：先写同目录下的临时文件并 fsync，再 rename 覆盖目标。中途崩溃时，
  *   目标文件要么是旧内容、要么是新内容，不会出现写了一半的文件。
@@ -9,7 +9,6 @@
  *   更不能当作「没有设备」继续运行。
  */
 import { mkdir, readFile, rename, rm, readdir, chmod, open } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { randomBytes } from 'node:crypto'
 
@@ -26,16 +25,6 @@ export class StorageError extends Error {
     super(message, cause === undefined ? undefined : { cause })
     this.name = 'StorageError'
   }
-}
-
-/**
- * DSH 的数据目录：优先使用 DSH_HOME 环境变量，否则为 ~/.dsh。
- * @param {NodeJS.ProcessEnv} [env]
- * @returns {string}
- */
-export function resolveDshHome(env = process.env) {
-  const fromEnv = env.DSH_HOME
-  return fromEnv && fromEnv.trim() !== '' ? fromEnv : join(homedir(), '.dsh')
 }
 
 /** @param {string} name */
@@ -81,11 +70,10 @@ async function fsyncDir(/** @type {string} */ dir) {
 
 /**
  * 打开（必要时创建）状态目录，并清理上次崩溃遗留的临时文件。
- * @param {{ dshHome?: string }} [options]
+ * @param {{ dir: string }} options dir 是状态目录本身
  * @returns {Promise<Storage>}
  */
-export async function openStorage(options = {}) {
-  const dir = join(options.dshHome ?? resolveDshHome(), 'kite')
+export async function openStorage({ dir }) {
   await mkdir(dir, { recursive: true, mode: DIR_MODE })
   if (!IS_WINDOWS) await chmod(dir, DIR_MODE) // 目录已存在时，mkdir 不会修改权限
 

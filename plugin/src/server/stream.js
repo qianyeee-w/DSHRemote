@@ -14,7 +14,7 @@ import { randomUUID } from 'node:crypto'
 import { bearerToken, PROTOCOL_VERSION } from './routes.js'
 
 export const STREAM_PATH = '/v1/stream'
-/** 关闭码：token 被撤销 / DSH 暂时不可用 / 违反协议 */
+/** 关闭码：token 被撤销 / 后端暂时不可用 / 违反协议 */
 export const CLOSE_REVOKED = 4401
 export const CLOSE_TRY_AGAIN = 1013
 const CLOSE_POLICY = 1008
@@ -26,10 +26,7 @@ const MAX_INBOUND_BYTES = 4 * 1024
 const MAX_BUFFERED_BYTES = 8 * 1024 * 1024
 const PING_INTERVAL_MS = 20_000
 
-/**
- * 外观层中实时流用到的部分（src/dsh/live.js 的 LiveHub）。
- * @typedef {Pick<import('../dsh/live.js').LiveHub, 'onEvent' | 'snapshot' | 'subscribe'>} StreamHub
- */
+/** @typedef {import('../backend.js').StreamHub} StreamHub */
 
 /**
  * @param {import('node:stream').Duplex} socket @param {number} status @param {string} code @param {string} message
@@ -55,12 +52,13 @@ function rejectUpgrade(socket, status, code, message, headers = {}) {
  *   server: import('node:https').Server,
  *   devices: import('../pairing/devices.js').DeviceRegistry,
  *   hub: StreamHub,
+ *   unavailable: import('../backend.js').UnavailableText,
  *   audit?: (event: string, detail?: Record<string, string>) => void,
  *   pingIntervalMs?: number,
  * }} options
  * @returns {{ close: () => void, connections: () => number }}
  */
-export function attachStream({ server, devices, hub, audit, pingIntervalMs = PING_INTERVAL_MS }) {
+export function attachStream({ server, devices, hub, unavailable, audit, pingIntervalMs = PING_INTERVAL_MS }) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_INBOUND_BYTES, perMessageDeflate: false })
   /** @type {Map<string, Set<import('ws').WebSocket>>} deviceId → 连接 */
   const byDevice = new Map()
@@ -126,8 +124,8 @@ export function attachStream({ server, devices, hub, audit, pingIntervalMs = PIN
       pending = undefined
       for (const message of queued) send(message)
     }, () => {
-      send({ type: 'error', eventId: randomUUID(), code: 'DSH_UNAVAILABLE', message: 'DSH 暂时不可用，请稍后重连' })
-      ws.close(CLOSE_TRY_AGAIN, 'dsh unavailable')
+      send({ type: 'error', eventId: randomUUID(), code: unavailable.code, message: unavailable.streamMessage })
+      ws.close(CLOSE_TRY_AGAIN, unavailable.closeReason)
     })
 
     ws.on('message', (data, isBinary) => {

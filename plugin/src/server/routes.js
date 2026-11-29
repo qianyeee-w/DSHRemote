@@ -5,17 +5,12 @@
  * 不在表中的路径一律 404，不在表中的方法一律 405。
  * `auth: true` 的接口必须带有效的设备 token（protocol.md 第 3 节），否则 401。
  */
-import { readFileSync } from 'node:fs'
 import { hostname } from 'node:os'
-import { DSH_BASELINE_VERSION } from '../dsh/versions.js'
 import { readJsonBody, requireString, BodyError } from './body.js'
 import { DeviceLimitError } from '../pairing/devices.js'
-import { DshUnavailableError } from '../dsh/connection.js'
-import { FacadeError } from '../dsh/facade.js'
+import { BackendUnavailableError, FacadeError } from '../backend.js'
 
 export const PROTOCOL_VERSION = 1
-
-const PLUGIN_VERSION = String(JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version)
 
 /** 所有 JSON 响应都带的响应头。 */
 const BASE_HEADERS = Object.freeze({
@@ -51,20 +46,14 @@ export function sendError(res, status, code, message, headers = {}) {
 
 /**
  * @typedef {object} RouteContext
- * @property {() => { version: string | null, compatible: boolean | null }} dshStatus 当前 DSH 的版本信息
+ * @property {string} pluginVersion 插件版本，出现在 /v1/info 和配对结果中
+ * @property {import('../backend.js').BackendDescriptor} backend /v1/info 中属于后端的字段，以及后端不可用时的说明
  * @property {import('../pairing/codes.js').PairingCodes} codes
  * @property {import('../pairing/devices.js').DeviceRegistry} devices
- * @property {FacadeApi} facade 外观层（src/dsh/facade.js），路由只通过它访问 DSH
+ * @property {import('../backend.js').Backend} facade 外观层，路由只通过它访问后端
  * @property {(event: string, detail?: Record<string, string>) => void} [audit] 记录安全相关事件（不含任何秘密）
- * @property {(sessionId: string) => void} [sessionChanged] 切换模型或权限模式成功后调用。DSH 不一定为这些操作发出事件，
+ * @property {(sessionId: string) => void} [sessionChanged] 切换模型或权限模式成功后调用。后端不一定为这些操作发出事件，
  *   由它通知实时流立即重新读取会话列表，手机上的会话摘要才能马上更新（否则要等定时刷新）
- */
-
-/**
- * 路由用到的外观层操作。第一个参数都是调用方的 deviceId。
- * @typedef {Pick<import('../dsh/facade.js').Facade, 'workspaces' | 'sessions' | 'models' | 'permissionPresets' | 'messages' | 'usage' | 'plan' | 'image'
- *   | 'directories' | 'createDirectory' | 'registerWorkspace'
- *   | 'createSession' | 'prompt' | 'fork' | 'cancel' | 'selectModel' | 'setPermissionPreset' | 'answerAttention'>} FacadeApi
  */
 
 /**
@@ -101,12 +90,7 @@ export const ROUTES = Object.freeze([
     path: '/v1/info',
     auth: false,
     handle(_req, res, ctx) {
-      const dsh = ctx.dshStatus()
-      sendJson(res, 200, {
-        protocol: PROTOCOL_VERSION,
-        pluginVersion: PLUGIN_VERSION,
-        dsh: { baseline: DSH_BASELINE_VERSION, version: dsh.version, compatible: dsh.compatible },
-      })
+      sendJson(res, 200, { protocol: PROTOCOL_VERSION, pluginVersion: ctx.pluginVersion, ...ctx.backend.info() })
     },
   },
   {
@@ -146,7 +130,7 @@ export const ROUTES = Object.freeze([
       sendJson(res, 200, {
         deviceId: registered.device.deviceId,
         token: registered.token,
-        host: { name: hostname(), pluginVersion: PLUGIN_VERSION },
+        host: { name: hostname(), pluginVersion: ctx.pluginVersion },
       })
     },
   },
@@ -428,8 +412,8 @@ export function createRouter(ctx, options = {}) {
           sendError(res, error.status, error.code, error.message)
           return
         }
-        if (error instanceof DshUnavailableError) {
-          sendError(res, 503, 'DSH_UNAVAILABLE', 'DSH 暂时不可用，请确认电脑上的 DeepSeek Harness 正在运行')
+        if (error instanceof BackendUnavailableError) {
+          sendError(res, 503, ctx.backend.unavailable.code, ctx.backend.unavailable.message)
           return
         }
         options.onError?.(error)

@@ -14,6 +14,7 @@ import { attachStream, CLOSE_REVOKED, CLOSE_TRY_AGAIN } from '../../src/server/s
 import { PairingCodes } from '../../src/pairing/codes.js'
 import { DeviceRegistry } from '../../src/pairing/devices.js'
 import { openStorage } from '../../src/storage.js'
+import { TEST_BACKEND, TEST_PLUGIN_VERSION } from '../helpers/backend.js'
 import { unusedFacade } from '../helpers/stub-facade.js'
 import { pinnedWebSocket, collectMessages, PinMismatchError } from '../helpers/pinned-client.js'
 
@@ -54,12 +55,12 @@ let env
 
 beforeEach(async () => {
   const home = await mkdtemp(join(tmpdir(), 'kite-stream-'))
-  const devices = await DeviceRegistry.open(await openStorage({ dshHome: home }))
+  const devices = await DeviceRegistry.open(await openStorage({ dir: home }))
   const registered = await devices.register({ name: 'Pixel', platform: 'android', appVersion: '0.1.0' })
-  const router = createRouter({ dshStatus: () => ({ version: null, compatible: null }), facade: unusedFacade, codes: new PairingCodes(), devices })
+  const router = createRouter({ pluginVersion: TEST_PLUGIN_VERSION, backend: TEST_BACKEND, facade: unusedFacade, codes: new PairingCodes(), devices })
   const server = await startLanServer({ identity: { keyPem, certPem }, host: '127.0.0.1', port: 0, handler: router })
   const hub = fakeHub()
-  const stream = attachStream({ server: server.server, devices, hub: hub.hub, pingIntervalMs: 200 })
+  const stream = attachStream({ server: server.server, devices, hub: hub.hub, unavailable: TEST_BACKEND.unavailable, pingIntervalMs: 200 })
   env = { home, devices, server, stream, hub, token: registered.token, deviceId: registered.device.deviceId }
 })
 
@@ -175,13 +176,14 @@ test('【反向】每台设备的连接数有上限', async () => {
   for (const ws of sockets) ws.close()
 })
 
-test('DSH 不可用时发出 error 并以 1013 关闭，App 稍后重连', async () => {
+test('后端不可用时发出 error 并以 1013 关闭，App 稍后重连', async () => {
   env.hub.control.fail = true
   const ws = await connect()
   const inbox = collectMessages(ws)
   const closed = await inbox.waitClosed()
   assert.equal(closed.code, CLOSE_TRY_AGAIN)
-  assert.deepEqual(inbox.messages.map((m) => [m.type, m.code]), [['error', 'DSH_UNAVAILABLE']])
+  assert.deepEqual(inbox.messages.map((m) => [m.type, m.code, m.message]), [['error', 'TEST_UNAVAILABLE', TEST_BACKEND.unavailable.streamMessage]])
+  assert.equal(closed.reason, TEST_BACKEND.unavailable.closeReason)
 })
 
 test('心跳：客户端不回应 ping 时，服务端断开连接', async () => {

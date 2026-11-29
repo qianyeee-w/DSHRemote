@@ -7,6 +7,7 @@
  */
 import { convertPlan } from './plan.js'
 import { convertUsage } from './usage.js'
+import { FacadeError } from '../backend.js'
 import { DshUnavailableError } from './connection.js'
 import { convertPage, turnBefore, turnDigest } from './transcript.js'
 import { canonicalDirectory, createDirectory, DirectoryError, listDirectories } from '../directories.js'
@@ -31,15 +32,7 @@ const WORKSPACE_TIMEOUT_MS = 10_000
  * 外观层的业务错误：路由把它原样转成 HTTP 错误（protocol.md 第 7 节）。
  * message 是给人看的说明，不包含 DSH 的原始错误信息。
  */
-export class FacadeError extends Error {
-  /** @param {number} status @param {string} code @param {string} message */
-  constructor(status, code, message) {
-    super(message)
-    this.name = 'FacadeError'
-    this.status = status
-    this.code = code
-  }
-}
+export { FacadeError }
 
 /** @param {unknown} value @returns {value is Record<string, any>} */
 const isObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value)

@@ -24,7 +24,7 @@ let env
 
 beforeEach(async () => {
   const home = await mkdtemp(join(tmpdir(), 'kite-admin-'))
-  const storage = await openStorage({ dshHome: home })
+  const storage = await openStorage({ dir: home })
   const codes = new PairingCodes()
   const devices = await DeviceRegistry.open(storage)
   /** @type {string[]} */
@@ -33,7 +33,7 @@ beforeEach(async () => {
     port: 0,
     codes,
     devices,
-    info: () => ({ fingerprint: FINGERPRINT, lanPort: 3190, lanBind: '0.0.0.0', pluginVersion: '0.1.0', dsh: { version: '0.2.2-rc.1', compatible: true, state: 'ready' } }),
+    info: () => ({ fingerprint: FINGERPRINT, lanPort: 3190, lanBind: '0.0.0.0', pluginVersion: '0.1.0', backend: { label: '测试后端', versionText: '1.0.0', state: 'ready' } }),
     addresses: () => [{ address: '192.168.1.20', interfaceName: 'eth0' }, { address: '100.100.1.2', interfaceName: 'tailscale0' }],
     audit: (event) => audit.push(event),
   })
@@ -97,8 +97,8 @@ test('页面：安全响应头齐全，没有脚本', async () => {
   assert.equal(res.headers['referrer-policy'], 'same-origin')
   assert.doesNotMatch(res.body, /<script/i)
   assert.match(res.body, /AbCdEfGh/) // 指纹前 8 位
-  assert.match(res.body, /0\.2\.2-rc\.1/) // DSH 版本
-  assert.match(res.body, /data-state="ready">已连接</) // 插件到 DSH 的连接状态
+  assert.match(res.body, /<th>测试后端<\/th><td>1\.0\.0 · /) // 后端提供的那一行
+  assert.match(res.body, /data-state="ready">已连接</) // 到后端的连接状态
 })
 
 test('生成配对码 → 页面显示二维码和配对码；取消后消失', async () => {

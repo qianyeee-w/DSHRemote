@@ -19,6 +19,7 @@
 import http from 'node:http'
 import { randomUUID } from 'node:crypto'
 import WebSocket from 'ws'
+import { BackendUnavailableError } from '../backend.js'
 
 const UNARY_TIMEOUT_MS = 30_000
 const LOGIN_TIMEOUT_MS = 10_000
@@ -33,10 +34,10 @@ const MAX_RESPONSE_BYTES = 32 * 1024 * 1024
 export const PLUGIN_ACTOR = 'plugin'
 
 /** DSH 当前不可用：还没启动完成、端口不可达、登录失败等。上层应返回 503 DSH_UNAVAILABLE。 */
-export class DshUnavailableError extends Error {
+export class DshUnavailableError extends BackendUnavailableError {
   /** @param {string} message @param {unknown} [cause] */
   constructor(message, cause) {
-    super(message, cause === undefined ? undefined : { cause })
+    super(message, cause)
     this.name = 'DshUnavailableError'
   }
 }

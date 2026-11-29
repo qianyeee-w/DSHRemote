@@ -14,6 +14,7 @@ import { createRouter } from '../../src/server/routes.js'
 import { PairingCodes } from '../../src/pairing/codes.js'
 import { DeviceRegistry } from '../../src/pairing/devices.js'
 import { openStorage } from '../../src/storage.js'
+import { dshDescriptor } from '../../src/dsh/descriptor.js'
 import { DshUnavailableError } from '../../src/dsh/connection.js'
 import { FacadeError } from '../../src/dsh/facade.js'
 import { pinnedRequest } from '../helpers/pinned-client.js'
@@ -30,7 +31,7 @@ let env
 
 beforeEach(async () => {
   const home = await mkdtemp(join(tmpdir(), 'kite-read-'))
-  const devices = await DeviceRegistry.open(await openStorage({ dshHome: home }))
+  const devices = await DeviceRegistry.open(await openStorage({ dir: home }))
   const registered = await devices.register({ name: 'Pixel', platform: 'android', appVersion: '0.1.0' })
   /** @type {{ op: string, args: unknown[] }[]} */
   const calls = []
@@ -44,7 +45,7 @@ beforeEach(async () => {
     if (op === 'image') return { mediaType: 'image/png', data: PNG_BYTES }
     return op === 'answerAttention' ? { attentionId: args[1] } : { op }
   }
-  const facade = /** @type {import('../../src/server/routes.js').FacadeApi} */ (/** @type {unknown} */ ({
+  const facade = /** @type {import('../../src/backend.js').Backend} */ (/** @type {unknown} */ ({
     directories: op('directories'), createDirectory: op('createDirectory'), registerWorkspace: op('registerWorkspace'),
     workspaces: op('workspaces'), sessions: op('sessions'), models: op('models'), permissionPresets: op('permissionPresets'), messages: op('messages'), usage: op('usage'), plan: op('plan'), image: op('image'),
     createSession: op('createSession'), prompt: op('prompt'), fork: op('fork'), cancel: op('cancel'), selectModel: op('selectModel'),
@@ -55,7 +56,7 @@ beforeEach(async () => {
   /** @type {string[]} */
   const changed = []
   const router = createRouter({
-    dshStatus: () => ({ version: null, compatible: null }), facade, codes: new PairingCodes(), devices,
+    pluginVersion: '0.1.0', backend: dshDescriptor(() => ({ version: null, compatible: null })), facade, codes: new PairingCodes(), devices,
     audit: (event, detail) => audit.push({ event, ...(detail ? { detail } : {}) }),
     sessionChanged: (sessionId) => changed.push(sessionId),
   })

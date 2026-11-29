@@ -2,9 +2,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile, readdir, stat, mkdir, chmod } from 'node:fs/promises'
-import { tmpdir, homedir } from 'node:os'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { openStorage, resolveDshHome, StorageError } from '../../src/storage.js'
+import { openStorage, StorageError } from '../../src/storage.js'
 
 const IS_WINDOWS = process.platform === 'win32'
 
@@ -14,15 +14,9 @@ async function withHome(fn) {
   try { await fn(home) } finally { await rm(home, { recursive: true, force: true }) }
 }
 
-test('resolveDshHome：优先使用 DSH_HOME，否则为 ~/.dsh', () => {
-  assert.equal(resolveDshHome({ DSH_HOME: '/data/dsh' }), '/data/dsh')
-  assert.equal(resolveDshHome({}), join(homedir(), '.dsh'))
-  assert.equal(resolveDshHome({ DSH_HOME: '  ' }), join(homedir(), '.dsh'))
-})
-
-test('状态目录位于 <DSH_HOME>/kite', async () => {
+test('状态目录就是传入的目录，不存在时创建', async () => {
   await withHome(async (home) => {
-    const storage = await openStorage({ dshHome: home })
+    const storage = await openStorage({ dir: join(home, 'kite') })
     assert.equal(storage.dir, join(home, 'kite'))
     assert.ok((await stat(storage.dir)).isDirectory())
   })
@@ -30,7 +24,7 @@ test('状态目录位于 <DSH_HOME>/kite', async () => {
 
 test('JSON 读写往返；文件不存在时返回 undefined', async () => {
   await withHome(async (home) => {
-    const storage = await openStorage({ dshHome: home })
+    const storage = await openStorage({ dir: join(home, 'kite') })
     assert.equal(await storage.readJson('devices.json'), undefined)
     await storage.writeJson('devices.json', { devices: [{ id: 'd_1' }] })
     assert.deepEqual(await storage.readJson('devices.json'), { devices: [{ id: 'd_1' }] })
@@ -41,7 +35,7 @@ test('JSON 读写往返；文件不存在时返回 undefined', async () => {
 
 test('文本读写往返，删除后读取为 undefined', async () => {
   await withHome(async (home) => {
-    const storage = await openStorage({ dshHome: home })
+    const storage = await openStorage({ dir: join(home, 'kite') })
     await storage.writeText('key.pem', '-----BEGIN PRIVATE KEY-----\nabc\n')
     assert.equal(await storage.readText('key.pem'), '-----BEGIN PRIVATE KEY-----\nabc\n')
     await storage.remove('key.pem')
@@ -52,7 +46,7 @@ test('文本读写往返，删除后读取为 undefined', async () => {
 
 test('写入后不留下临时文件', async () => {
   await withHome(async (home) => {
-    const storage = await openStorage({ dshHome: home })
+    const storage = await openStorage({ dir: join(home, 'kite') })
     for (let i = 0; i < 5; i++) await storage.writeJson('state.json', { i })
     assert.deepEqual(await readdir(storage.dir), ['state.json'])
   })
@@ -60,14 +54,14 @@ test('写入后不留下临时文件', async () => {
 
 test('模拟写到一半崩溃：目标文件保持旧内容，遗留的临时文件在下次打开时被清理', async () => {
   await withHome(async (home) => {
-    const storage = await openStorage({ dshHome: home })
+    const storage = await openStorage({ dir: join(home, 'kite') })
     await storage.writeJson('devices.json', { version: 'old' })
     // 崩溃现场：临时文件写了一半，还没来得及 rename
     const stale = join(storage.dir, 'devices.json.1234.abcdef.tmp')
     await writeFile(stale, '{"version": "ne')
     assert.deepEqual(await storage.readJson('devices.json'), { version: 'old' })
 
-    const reopened = await openStorage({ dshHome: home })
+    const reopened = await openStorage({ dir: join(home, 'kite') })
     assert.deepEqual(await readdir(reopened.dir), ['devices.json'])
     assert.deepEqual(await reopened.readJson('devices.json'), { version: 'old' })
   })
@@ -75,7 +69,7 @@ test('模拟写到一半崩溃：目标文件保持旧内容，遗留的临时�
 
 test('文件损坏时报错，而不是当作空数据', async () => {
   await withHome(async (home) => {
-    const storage = await openStorage({ dshHome: home })
+    const storage = await openStorage({ dir: join(home, 'kite') })
     await writeFile(join(storage.dir, 'devices.json'), '{ not json')
     await assert.rejects(storage.readJson('devices.json'), StorageError)
     await assert.rejects(storage.readJson('devices.json'), /已损坏/)
@@ -84,7 +78,7 @@ test('文件损坏时报错，而不是当作空数据', async () => {
 
 test('拒绝可能造成路径穿越的文件名', async () => {
   await withHome(async (home) => {
-    const storage = await openStorage({ dshHome: home })
+    const storage = await openStorage({ dir: join(home, 'kite') })
     for (const name of ['../evil.json', 'a/b.json', 'a\\b.json', '.hidden', 'Upper.json', 'x.tmp', '', '..']) {
       await assert.rejects(storage.writeJson(name, {}), StorageError, `name=${JSON.stringify(name)}`)
       await assert.rejects(storage.readJson(name), StorageError, `name=${JSON.stringify(name)}`)
@@ -94,7 +88,7 @@ test('拒绝可能造成路径穿越的文件名', async () => {
 
 test('不能写入无法序列化的值', async () => {
   await withHome(async (home) => {
-    const storage = await openStorage({ dshHome: home })
+    const storage = await openStorage({ dir: join(home, 'kite') })
     await assert.rejects(storage.writeJson('x.json', undefined), StorageError)
   })
 })
@@ -103,7 +97,7 @@ test('POSIX：目录权限 0700，文件权限 0600（即使目录原先权限�
   await withHome(async (home) => {
     await mkdir(join(home, 'kite'), { mode: 0o755 })
     await chmod(join(home, 'kite'), 0o755)
-    const storage = await openStorage({ dshHome: home })
+    const storage = await openStorage({ dir: join(home, 'kite') })
     assert.equal((await stat(storage.dir)).mode & 0o777, 0o700)
     await storage.writeJson('devices.json', {})
     await storage.writeText('key.pem', 'secret')
@@ -114,7 +108,7 @@ test('POSIX：目录权限 0700，文件权限 0600（即使目录原先权限�
 
 test('并发写同一个文件：最终内容是其中一次完整的写入', async () => {
   await withHome(async (home) => {
-    const storage = await openStorage({ dshHome: home })
+    const storage = await openStorage({ dir: join(home, 'kite') })
     await Promise.all(Array.from({ length: 10 }, (_, i) => storage.writeJson('state.json', { i, padding: 'x'.repeat(1000) })))
     const value = /** @type {{ i: number, padding: string }} */ (await storage.readJson('state.json'))
     assert.ok(Number.isInteger(value.i) && value.i >= 0 && value.i < 10)

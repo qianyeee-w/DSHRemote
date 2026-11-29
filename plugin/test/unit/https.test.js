@@ -9,10 +9,11 @@ import { startLanServer } from '../../src/server/https.js'
 import { createRouter, PROTOCOL_VERSION } from '../../src/server/routes.js'
 import { pinnedRequest, connectPinned, PinMismatchError } from '../helpers/pinned-client.js'
 import { PairingCodes } from '../../src/pairing/codes.js'
+import { TEST_BACKEND, TEST_PLUGIN_VERSION } from '../helpers/backend.js'
 
 /** 不涉及设备的测试用的路由上下文：没有任何已配对设备 */
 const stubDevices = /** @type {any} */ ({ authenticate: () => undefined })
-const baseCtx = () => ({ dshStatus: () => ({ version: null, compatible: null }), facade: unusedFacade, codes: new PairingCodes(), devices: stubDevices })
+const baseCtx = () => ({ pluginVersion: TEST_PLUGIN_VERSION, backend: TEST_BACKEND, facade: unusedFacade, codes: new PairingCodes(), devices: stubDevices })
 
 const keyPem = generatePrivateKeyPem()
 const certPem = issueSelfSignedCertificate(keyPem)
@@ -45,8 +46,10 @@ test('指纹正确：能访问 /v1/info（无需认证）', async () => {
   assert.ok(Math.abs(date - Date.now()) < 5000, `Date 头不对：${res.headers.date}`)
   const body = res.json()
   assert.equal(body.protocol, PROTOCOL_VERSION)
-  assert.equal(typeof body.pluginVersion, 'string')
-  assert.equal(body.dsh.baseline, '0.2.2-rc.1')
+  assert.equal(body.pluginVersion, TEST_PLUGIN_VERSION)
+  // 后端的字段接在 protocol、pluginVersion 之后，原样返回
+  assert.deepEqual(Object.keys(body), ['protocol', 'pluginVersion', 'agent'])
+  assert.deepEqual(body.agent, TEST_BACKEND.info().agent)
 })
 
 test('【反向】指纹错误：拒绝连接，并且没有任何请求到达服务器', async () => {

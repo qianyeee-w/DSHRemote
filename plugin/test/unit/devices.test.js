@@ -13,7 +13,7 @@ const info = { name: 'Pixel 8', platform: 'android', appVersion: '0.1.0' }
 /** @param {(storage: import('../../src/storage.js').Storage) => Promise<void>} fn */
 async function withStorage(fn) {
   const home = await mkdtemp(join(tmpdir(), 'kite-devices-'))
-  try { await fn(await openStorage({ dshHome: home })) } finally { await rm(home, { recursive: true, force: true }) }
+  try { await fn(await openStorage({ dir: home })) } finally { await rm(home, { recursive: true, force: true }) }
 }
 
 test('登记设备：token 为 32 字节 base64url，deviceId 格式固定', async () => {

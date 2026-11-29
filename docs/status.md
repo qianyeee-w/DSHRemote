@@ -45,7 +45,7 @@
 
 **改名为 Kite（2026-11-29，ADR 0015）**：`v0.1.0` 之后的第一个改动，只做改名。applicationId 和 Kotlin 包名改为 `io.github.qianyeeew.kite`；插件名 `kite`，数据目录 `<DSH_HOME>/kite/`；配对链接 `kite://pair?…`；安装包 `kite-X.Y.Z.apk`、`kite-plugin-X.Y.Z.tgz`；Gradle 属性 `kite.version`，签名环境变量 `KITE_*`。**保留不变**：签名密钥的别名 `dshremote` 和默认目录 `~/dshremote-release-key`（改了要重新生成或修改密钥），GitHub Secrets 的名字，录制样本 `plugin/test/fixtures/`，0015 之前的 ADR、调研记录和旧计划（历史记录）。升级方式：手机卸载旧 App 装新 App，DSH 里卸载旧插件装新插件，重新配对一次。下面的历史记录仍使用旧名。
 
-**发布 v0.1.0（2026-11-29）**：用户在 rc.3 上走查完毕（Windows 官方 Desktop 场景 1–7 通过，不关闭电池优化锁屏也能收到通知，结果见 [`plans/m3-release-verification.md`](plans/m3-release-verification.md)），决定发布 `v0.1.0`。T6 只写了最小版：README 快速开始和 [`release.md`](release.md)（发版手册）；`user-guide.md` 和截图改名之后再写。发布后还要验证：用 `v0.1.0` 覆盖安装 rc 版的 App 和插件，配对保留；release 包和 debug 包同时安装（M3 清单中尚未勾选）。
+**发布 v0.1.0（2026-11-29）**：用户在 rc.3 上走查完毕（Windows 官方 Desktop 场景 1–7 通过，不关闭电池优化锁屏也能收到通知，结果见 [`plans/m3-release-verification.md`](plans/m3-release-verification.md)），决定发布 `v0.1.0`。T6 只写了最小版：README 快速开始和 [`release.md`](release.md)（发版手册）；`user-guide.md` 和截图改名之后再写。发布后用户用 `v0.1.0` 覆盖安装 rc 版，配对保留。M3 清单还剩两项没勾：release 包和 debug 包同时安装（没有验证）、用户手册（改名后再写）。
 
 **下一阶段：改名 Kite、中继、多 agent（2026-11-28 确定）**：用户确认 ADR [0015](decisions/0015-rename-to-kite.md)（原仓库改名为 Kite，applicationId 改为 `io.github.qianyeeew.kite`）、[0016](decisions/0016-relay-transport.md)（自建中继，只转发密文；**现阶段只做中继，IPv6 直连和打洞只预留设计**）、[0017](decisions/0017-standalone-host-multi-agent.md)（抽出 `packages/core`，DSH 仍是插件，新增独立程序 `host/` 用通用 ACP 适配器接 Antigravity 和 Claude Code）。只自用，不开源。顺序：
 

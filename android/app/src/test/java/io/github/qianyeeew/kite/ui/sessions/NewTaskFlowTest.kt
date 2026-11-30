@@ -1,5 +1,7 @@
 package io.github.qianyeeew.kite.ui.sessions
 
+import io.github.qianyeeew.kite.data.api.AgentCapabilities
+import io.github.qianyeeew.kite.data.api.AgentInfo
 import io.github.qianyeeew.kite.data.api.ApiException
 import io.github.qianyeeew.kite.data.api.ErrorCode
 import io.github.qianyeeew.kite.data.api.ModelList
@@ -35,7 +37,7 @@ class NewTaskFlowTest {
     private val reasoner = ModelRef("deepseek", "deepseek-reasoner")
     private val backend = FakeBackend()
     private val saved = mutableListOf<String>()
-    private val flow = NewTaskFlow(CoroutineScope(UnconfinedTestDispatcher()), backend) { saved += it }
+    private val flow = NewTaskFlow(CoroutineScope(UnconfinedTestDispatcher()), backend, saveLastProject = { saved += it })
 
     @Test
     fun allStepsSucceedWithDefaults() {
@@ -266,8 +268,65 @@ class NewTaskFlowTest {
         assertEquals(ChatNotice.IMAGES_OLD_PLUGIN, old.state.value.imageNotice)
     }
 
+    private fun agent(
+        id: String,
+        images: Boolean? = true,
+    ) = AgentInfo(id, id.uppercase(), capabilities = AgentCapabilities(models = true, permissionPresets = true, images = images))
+
+    @Test
+    fun withSeveralAgentsTheLastUsedOneIsPreselectedAndSentWhenCreating() {
+        val saved = mutableListOf<String>()
+        var last: String? = "agy"
+        val agents = listOf(agent("claude"), agent("agy"))
+        val multi =
+            NewTaskFlow(CoroutineScope(UnconfinedTestDispatcher()), backend, agents = { agents }, lastAgent = { last }, saveLastAgent = {
+                saved +=
+                    it
+            })
+        multi.loadOptions()
+        assertEquals("agy", multi.state.value.agent)
+        assertEquals(listOf<String?>("agy"), backend.modelAgents)
+        multi.start("任务", project)
+        assertEquals(listOf<String?>("agy"), backend.createdAgents)
+        assertEquals(listOf("agy"), saved)
+        // 上次的 agent 已经不在了：用第一个
+        last = "gone"
+        multi.consumeStarted()
+        multi.loadOptions()
+        assertEquals("claude", multi.state.value.agent)
+    }
+
+    @Test
+    fun choosingAnotherAgentDropsTheOldListsAndChoicesAndReloads() {
+        val agents = listOf(agent("claude"), agent("agy", images = false))
+        val multi = NewTaskFlow(CoroutineScope(UnconfinedTestDispatcher()), backend, agents = { agents })
+        multi.loadOptions()
+        multi.chooseModel(reasoner)
+        assertEquals("claude", multi.state.value.agent)
+        multi.chooseAgent("agy")
+        assertEquals("agy", multi.state.value.agent)
+        assertNull("换 agent 后模型选择清空", multi.state.value.model)
+        assertEquals(listOf<String?>("claude", "agy"), backend.modelAgents)
+        // agy 不收图片
+        assertEquals(ImageSupport.AGENT_NO_IMAGES, multi.state.value.imageSupport)
+        multi.start("任务", project)
+        assertEquals(listOf<String?>("agy"), backend.createdAgents)
+    }
+
+    @Test
+    fun withOneAgentNoAgentIsSent() {
+        val single = NewTaskFlow(CoroutineScope(UnconfinedTestDispatcher()), backend, agents = { listOf(agent("claude")) })
+        single.loadOptions()
+        assertNull(single.state.value.agent)
+        single.start("任务", project)
+        assertEquals(listOf<String?>(null), backend.createdAgents)
+        assertEquals(listOf<String?>(null), backend.modelAgents)
+    }
+
     private inner class FakeBackend : SessionCreator {
         val created = mutableListOf<String?>()
+        val createdAgents = mutableListOf<String?>()
+        val modelAgents = mutableListOf<String?>()
         val modelChanges = mutableListOf<Pair<String, ModelRef>>()
         val presetChanges = mutableListOf<Pair<String, String>>()
         val prompts = mutableListOf<Pair<String, OutgoingMessage>>()
@@ -279,26 +338,32 @@ class NewTaskFlowTest {
 
         override suspend fun workspaces() = emptyList<Workspace>()
 
-        override suspend fun create(workspaceId: String?): String {
+        override suspend fun create(
+            workspaceId: String?,
+            agent: String?,
+        ): String {
             created += workspaceId
+            createdAgents += agent
             gate?.await()
             createError?.let { throw it }
             return "s_new"
         }
 
-        override suspend fun models() =
-            ModelList(
-                default = deepseek,
-                models =
-                    listOf(
-                        ModelOption("deepseek", "DeepSeek", "deepseek-chat", "Chat", images = true),
-                        ModelOption("deepseek", "DeepSeek", "deepseek-reasoner", "Reasoner", images = false),
-                        ModelOption("deepseek", "DeepSeek", "deepseek-vision", "Vision"),
-                    ),
-                imageInput = imageInput,
-            )
+        override suspend fun models(agent: String?) =
+            also { modelAgents += agent }.let {
+                ModelList(
+                    default = deepseek,
+                    models =
+                        listOf(
+                            ModelOption("deepseek", "DeepSeek", "deepseek-chat", "Chat", images = true),
+                            ModelOption("deepseek", "DeepSeek", "deepseek-reasoner", "Reasoner", images = false),
+                            ModelOption("deepseek", "DeepSeek", "deepseek-vision", "Vision"),
+                        ),
+                    imageInput = imageInput,
+                )
+            }
 
-        override suspend fun presets() =
+        override suspend fun presets(agent: String?) =
             PermissionPresetList(
                 default = "workspace-write",
                 presets =

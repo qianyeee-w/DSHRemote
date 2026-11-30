@@ -38,13 +38,84 @@ internal val ApiJson =
 data class PluginInfo(
     val protocol: Int,
     val pluginVersion: String,
-    val dsh: DshInfo,
+    /** DSH 插件才有；host 没有（protocol.md 第 4 节）。 */
+    val dsh: DshInfo? = null,
+    /** 这台电脑接的 agent，第一项是默认的。旧电脑端没有这个字段，用 [effectiveAgents]。 */
+    val agents: List<AgentInfo>? = null,
     /**
      * 电脑的时钟比手机快多少毫秒（可能为负），由响应的 HTTP `Date` 头估算，精度约 1 秒。不在 JSON 中；没有 `Date` 头时为 null。
      * 会话的 `updatedAt` 等时间来自电脑的时钟，显示「多久以前」时要用它换算（两边的时钟可能差很多）。
      */
     @Transient val clockOffsetMillis: Long? = null,
 )
+
+/**
+ * 这台电脑接的 agent（protocol.md 第 4 节「多个 agent」）。旧电脑端（没有 `agents`）当它只有 DSH：
+ * 版本取 `dsh` 字段，能力全有，只有图片仍看 `/v1/models` 的 `imageInput`，思考强度没有。
+ */
+val PluginInfo.effectiveAgents: List<AgentInfo>
+    get() =
+        agents?.takeIf { it.isNotEmpty() }
+            ?: listOf(
+                AgentInfo(
+                    id = AgentInfo.DSH,
+                    name = "DeepSeek Harness",
+                    version = dsh?.version,
+                    compatible = dsh?.compatible,
+                    capabilities = AgentCapabilities.LEGACY_DSH,
+                ),
+            )
+
+@Serializable
+data class AgentInfo(
+    val id: String,
+    val name: String,
+    val version: String? = null,
+    val compatible: Boolean? = null,
+    val capabilities: AgentCapabilities = AgentCapabilities(),
+) {
+    companion object {
+        const val DSH = "dsh"
+    }
+}
+
+/**
+ * agent 有哪些功能（protocol.md 第 4 节的能力表）。缺少的项按没有处理；App 只显示有的功能，没有的不显示入口。
+ * [images] 为 null 表示按 `/v1/models` 的 `imageInput` 判断（旧电脑端）。
+ */
+@Serializable
+data class AgentCapabilities(
+    val workspaces: Boolean = false,
+    val directories: Boolean = false,
+    val fork: Boolean = false,
+    val plan: Boolean = false,
+    val usage: Boolean = false,
+    val steer: Boolean = false,
+    val models: Boolean = false,
+    val permissionPresets: Boolean = false,
+    val thinkingLevels: Boolean = false,
+    val images: Boolean? = null,
+) {
+    companion object {
+        /** 旧电脑端的 DSH：能力全有，思考强度没有，图片看 imageInput。 */
+        val LEGACY_DSH =
+            AgentCapabilities(
+                workspaces = true,
+                directories = true,
+                fork = true,
+                plan = true,
+                usage = true,
+                steer = true,
+                models = true,
+                permissionPresets = true,
+                thinkingLevels = false,
+                images = null,
+            )
+
+        /** 还不知道（没连上过）时：按旧电脑端的 DSH 处理，和改动前的行为一致。 */
+        val UNKNOWN = LEGACY_DSH
+    }
+}
 
 @Serializable
 data class DshInfo(
@@ -174,11 +245,23 @@ data class SessionSummary(
     val attention: List<AttentionRef> = emptyList(),
     val model: ModelRef? = null,
     val permissionPreset: String? = null,
+    /** 当前的思考强度（protocol.md 第 4 节「思考强度」）。agent 没有这项能力时为 null。 */
+    val thinkingLevel: String? = null,
+    /** 会话属于哪个 agent。旧电脑端没有，按唯一的 agent。 */
+    val agent: String? = null,
+    /** 只能看、不能操作时才有（protocol.md 5.1）。 */
+    val readOnly: ReadOnly? = null,
     val updatedAt: Long,
     /** 最近一轮已经结束的结果（protocol.md 5.1）。插件还没读到或者旧插件时为 null。 */
     val lastTurn: LastTurn? = null,
     /** 那一轮模型最后一段回复的开头。 */
     val lastReply: String? = null,
+)
+
+/** 会话只读的原因（给人看的一句话）。 */
+@Serializable
+data class ReadOnly(
+    val reason: String = "",
 )
 
 /** 会话摘要里的最近一轮。 */
@@ -250,6 +333,7 @@ internal data class SessionList(
 @Serializable
 internal data class CreateSessionRequest(
     val workspaceId: String?,
+    val agent: String? = null,
 )
 
 @Serializable
@@ -439,6 +523,29 @@ data class PermissionPresetList(
     val presets: List<PermissionPreset>,
 )
 
+/** 思考强度（protocol.md 第 4 节「思考强度」）：按思考由少到多排列。 */
+@Serializable
+data class ThinkingLevel(
+    val id: String,
+    val name: String,
+)
+
+@Serializable
+data class ThinkingLevelList(
+    val default: String? = null,
+    val levels: List<ThinkingLevel>,
+)
+
+@Serializable
+internal data class SetThinkingLevelRequest(
+    val level: String,
+)
+
+@Serializable
+internal data class SetThinkingLevelResponse(
+    val thinkingLevel: String,
+)
+
 @Serializable
 internal data class SetPresetRequest(
     val preset: String,
@@ -469,7 +576,32 @@ data class Approval(
     /** 插件找不到对应的工具调用时没有 summary 和 input。 */
     val summary: String? = null,
     val input: JsonObject? = null,
-)
+    /** 可以怎么回答（protocol.md 5.3）。没有时就是允许和拒绝（DSH 插件、旧电脑端）；不认识的值去掉。 */
+    val choices: List<String>? = null,
+) {
+    /** 界面上显示的选项：一定有允许和拒绝，有「以后都允许」时多一个。 */
+    val decisions: List<ApprovalDecision>
+        get() {
+            val known = choices.orEmpty().mapNotNull { ApprovalDecision.of(it) }.toSet()
+            return ApprovalDecision.entries.filter { it == ApprovalDecision.ALLOW || it == ApprovalDecision.REJECT || it in known }
+        }
+}
+
+/** 审批的回答（protocol.md 5.3 的 decision）。 */
+enum class ApprovalDecision(
+    val wire: String,
+) {
+    ALLOW("allow"),
+
+    /** 允许，并且让 agent 以后遇到同类操作不再询问（写进 agent 自己的允许规则）。 */
+    ALLOW_ALWAYS("allow-always"),
+    REJECT("reject"),
+    ;
+
+    companion object {
+        fun of(wire: String): ApprovalDecision? = entries.firstOrNull { it.wire == wire }
+    }
+}
 
 @Serializable
 data class QuestionSet(
@@ -494,8 +626,10 @@ data class QuestionOption(
 /** 回答待处理事项（`POST /v1/attention/{id}/answer` 的请求体）。回答前的本地校验在 T10。 */
 sealed interface AttentionAnswer {
     data class Decision(
-        val allow: Boolean,
-    ) : AttentionAnswer
+        val decision: ApprovalDecision,
+    ) : AttentionAnswer {
+        val allow: Boolean get() = decision != ApprovalDecision.REJECT
+    }
 
     data class Answers(
         val answers: List<QuestionAnswer>,

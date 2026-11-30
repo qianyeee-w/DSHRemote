@@ -1,5 +1,6 @@
 package io.github.qianyeeew.kite.data.api
 
+import io.github.qianyeeew.kite.data.api.ApprovalDecision
 import io.github.qianyeeew.kite.data.host.DeviceToken
 import io.github.qianyeeew.kite.data.host.HostAddress
 import io.github.qianyeeew.kite.data.net.ClientFactory
@@ -481,7 +482,7 @@ class PluginApiTest {
         runBlocking<Unit> {
             respond("""{"attentionId":"a1"}""")
             respond("""{"attentionId":"a2"}""")
-            api.answer("a1", AttentionAnswer.Decision(allow = false))
+            api.answer("a1", AttentionAnswer.Decision(ApprovalDecision.REJECT))
             api.answer("a2", AttentionAnswer.Answers(listOf(QuestionAnswer("q1", listOf("方案A")), QuestionAnswer("q2", custom = "自由文本"))))
             val approval = server.takeRequest()
             assertEquals("/v1/attention/a1/answer", approval.url.encodedPath)
@@ -539,7 +540,7 @@ class PluginApiTest {
             assertTrue(unauthorized.isTokenInvalid)
 
             error(409, """{"error":{"code":"ATTENTION_RESOLVED","message":"已在别处处理"}}""")
-            val resolved = assertApiError<ApiException.Http> { api.answer("a1", AttentionAnswer.Decision(true)) }
+            val resolved = assertApiError<ApiException.Http> { api.answer("a1", AttentionAnswer.Decision(ApprovalDecision.ALLOW)) }
             assertEquals(ErrorCode.ATTENTION_RESOLVED, resolved.code)
             assertFalse(resolved.isTokenInvalid)
 
@@ -677,7 +678,11 @@ class PluginApiTest {
                 val error = runCatching { api.messages(id) }.exceptionOrNull()
                 assertTrue("应拒绝 id：$id", error is IllegalArgumentException)
             }
-            assertTrue(runCatching { api.answer("../me", AttentionAnswer.Decision(true)) }.exceptionOrNull() is IllegalArgumentException)
+            assertTrue(
+                runCatching {
+                    api.answer("../me", AttentionAnswer.Decision(ApprovalDecision.ALLOW))
+                }.exceptionOrNull() is IllegalArgumentException,
+            )
             assertTrue(runCatching { api.messages("s1", limit = 0) }.exceptionOrNull() is IllegalArgumentException)
             assertEquals(0, server.requestCount)
         }

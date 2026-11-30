@@ -110,6 +110,8 @@ class ChatActions(
     val onOpenPresets: () -> Unit = {},
     val onChooseModel: (ModelRef) -> Unit = {},
     val onChoosePreset: (String) -> Unit = {},
+    val onOpenThinkingLevels: () -> Unit = {},
+    val onChooseThinkingLevel: (String) -> Unit = {},
     val onClosePicker: () -> Unit = {},
     val onDismissNotice: () -> Unit = {},
     /** 用户选了图片（落地方案 C2）：在后台压缩后加进输入框。 */
@@ -170,6 +172,8 @@ fun ChatScreen(
                 onOpenPresets = viewModel::openPresets,
                 onChooseModel = viewModel::chooseModel,
                 onChoosePreset = viewModel::choosePreset,
+                onOpenThinkingLevels = viewModel::openThinkingLevels,
+                onChooseThinkingLevel = viewModel::chooseThinkingLevel,
                 onClosePicker = viewModel::closePicker,
                 onDismissNotice = viewModel::dismissNotice,
                 onAddImages = { uris -> viewModel.addImages(uris.map { uri -> suspend { preparer?.prepare(uri) } }) },
@@ -257,7 +261,7 @@ fun ChatContent(
                 val panelMax = maxHeight / 2
                 Column(Modifier.fillMaxSize()) {
                     // 计划条（设计规格 6.9）：会话顶栏下面
-                    PlanStrip(state.plan, actions.onOpenPlan)
+                    if (state.capabilities.plan) PlanStrip(state.plan, actions.onOpenPlan)
                     if (!state.online) LinkBanner(state)
                     // 等待处理、但事项还没到（或者不在这台手机能看到的范围）时，至少提示一下
                     if (state.session?.status == SessionStatus.WAITING && state.attention.isEmpty()) WaitingBanner()
@@ -287,7 +291,7 @@ fun ChatContent(
                             )
                         choosing != null ->
                             MessageActionsPanel(
-                                canFork = choosing.turn != null && choosing.local == null,
+                                canFork = state.capabilities.fork && choosing.turn != null && choosing.local == null,
                                 online = state.online,
                                 onCopy = {
                                     clipboard.setText(AnnotatedString(choosing.text))
@@ -299,6 +303,7 @@ fun ChatContent(
                                     actionsFor = null
                                 },
                             )
+                        state.readOnly != null -> ReadOnlyBar(state.readOnly?.reason.orEmpty())
                         else -> {
                             // 不能和列表各用一个权重：面板用不完自己那一半时，剩下的空间会空着，输入框就不贴底了
                             AttentionPanel(state, attentionActions, Modifier.heightIn(max = panelMax))
@@ -329,7 +334,7 @@ private fun ChatTopBar(
     actions: ChatActions,
 ) {
     val viaRelay = stringResource(R.string.chat_via_relay).takeIf { state.viaRelay }
-    val subtitle = listOfNotNull(state.hostName, viaRelay, state.projectName).joinToString(" · ")
+    val subtitle = listOfNotNull(state.hostName, viaRelay, state.agentName, state.projectName).joinToString(" · ")
     val keyboard = LocalSoftwareKeyboardController.current
     // 审批方式可以点：在输入框下面打开审批方式的面板（键盘先收起）
     val preset =
@@ -594,6 +599,7 @@ internal fun noticeText(notice: ChatNotice): Int =
         ChatNotice.IMAGE_INVALID -> R.string.chat_notice_image_invalid
         ChatNotice.IMAGE_UNREADABLE -> R.string.chat_notice_image_unreadable
         ChatNotice.IMAGES_OLD_PLUGIN -> R.string.chat_notice_images_old_plugin
+        ChatNotice.IMAGES_AGENT -> R.string.chat_notice_images_agent
         ChatNotice.IMAGES_CHECKING -> R.string.chat_notice_images_checking
     }
 
@@ -605,3 +611,18 @@ private const val STICK_TOLERANCE_PX = 48
 
 /** 离顶部还剩几项时开始取更早的一页。 */
 private const val LOAD_OLDER_THRESHOLD = 3
+
+/** 只读会话（protocol.md 5.1）：输入框的位置换成一行说明，不能发消息、停止和切换。 */
+@Composable
+private fun ReadOnlyBar(reason: String) {
+    Text(
+        reason.ifBlank { stringResource(R.string.chat_read_only) },
+        style = MaterialTheme.typography.bodySmall,
+        color = DesignTheme.colors.textSecondary,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .testTag("chat-read-only"),
+    )
+}

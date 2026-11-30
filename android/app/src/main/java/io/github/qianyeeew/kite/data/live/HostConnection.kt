@@ -4,6 +4,7 @@ import io.github.qianyeeew.kite.data.api.ApiException
 import io.github.qianyeeew.kite.data.api.ErrorCode
 import io.github.qianyeeew.kite.data.api.PluginApi
 import io.github.qianyeeew.kite.data.api.PluginInfo
+import io.github.qianyeeew.kite.data.api.effectiveAgents
 import io.github.qianyeeew.kite.data.host.Credentials
 import io.github.qianyeeew.kite.data.host.DeviceToken
 import io.github.qianyeeew.kite.data.host.Host
@@ -116,6 +117,9 @@ class HostConnection internal constructor(
 
     /** 最近一次 `/v1/info` 估算的时钟差，收到 `hello` 时写进状态。只在连接协程中访问。 */
     private var clockOffsetMillis = 0L
+
+    /** 最近一次连接时 `/v1/info` 给出的 agent 列表，hello 时放进状态。 */
+    private var agents = initial.agents
 
     /** 只在连接协程中访问。 */
     private val recentEvents = RecentIds()
@@ -282,8 +286,11 @@ class HostConnection internal constructor(
             }
         if (info.protocol != PluginApi.PROTOCOL) return Outcome.Stop(LinkStatus.AppTooOld(info.protocol))
         clockOffsetMillis = info.clockOffsetMillis ?: 0
-        if (info.dsh.compatible == false) {
-            return Outcome.Retry(OfflineReason.DSH_UNAVAILABLE, dshIncompatible = LinkStatus.DshIncompatible(info.dsh.version))
+        agents = info.effectiveAgents
+        // DSH 插件：DSH 版本不兼容时整台电脑不可用。host 里某个 agent 不兼容只影响它（protocol.md 第 4 节「多个 agent」）
+        val dsh = info.dsh
+        if (dsh != null && dsh.compatible == false) {
+            return Outcome.Retry(OfflineReason.DSH_UNAVAILABLE, dshIncompatible = LinkStatus.DshIncompatible(dsh.version))
         }
         return stream(client, address, credentials.token)
     }
@@ -472,6 +479,7 @@ class HostConnection internal constructor(
                 sessions = hello.sessions.associateBy { it.sessionId },
                 attention = hello.attention.associateBy { it.attentionId },
                 clockOffsetMillis = clockOffsetMillis,
+                agents = agents,
             )
         // 重新订阅所有正在收集的会话，并让它们重新读取最新一页历史
         val resubscribed =

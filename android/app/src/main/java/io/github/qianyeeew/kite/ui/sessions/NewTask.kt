@@ -1,7 +1,7 @@
 package io.github.qianyeeew.kite.ui.sessions
 
+import io.github.qianyeeew.kite.data.api.AgentInfo
 import io.github.qianyeeew.kite.data.api.ApiException
-import io.github.qianyeeew.kite.data.api.ErrorCode
 import io.github.qianyeeew.kite.data.api.ModelList
 import io.github.qianyeeew.kite.data.api.ModelRef
 import io.github.qianyeeew.kite.data.api.OutgoingImage
@@ -10,6 +10,7 @@ import io.github.qianyeeew.kite.data.api.PermissionPresetList
 import io.github.qianyeeew.kite.data.api.PromptMode
 import io.github.qianyeeew.kite.data.api.Workspace
 import io.github.qianyeeew.kite.data.api.isTokenInvalid
+import io.github.qianyeeew.kite.data.api.isUnavailable
 import io.github.qianyeeew.kite.data.chat.deliveryStatus
 import io.github.qianyeeew.kite.data.image.ImageSupport
 import io.github.qianyeeew.kite.data.live.OfflineException
@@ -56,6 +57,12 @@ data class StartedTask(
 data class NewTaskState(
     /** 用户在这次展开里选的项目；null 时用 [defaultProject]。 */
     val project: ProjectPick? = null,
+    /** 这次用哪个 agent（已经按「用户选的 → 上次用的 → 默认的」定下来）；电脑只有一个 agent 时为 null。 */
+    val agent: String? = null,
+    /** [models]、[presets] 是哪个 agent 的列表。 */
+    val optionsAgent: String? = null,
+    /** 这个 agent 收不收图片（能力表）；null 是旧电脑端，看模型列表。 */
+    val agentImages: Boolean? = null,
     val models: ModelList? = null,
     val presets: PermissionPresetList? = null,
     /** 选的模型；null 是默认模型。 */
@@ -73,7 +80,7 @@ data class NewTaskState(
     val imageNotice: ChatNotice? = null,
 ) {
     /** 按选的模型（没选时是默认模型）判断能不能加图片。 */
-    val imageSupport: ImageSupport get() = ImageSupport.of(models, model)
+    val imageSupport: ImageSupport get() = ImageSupport.of(models, model, agentImages)
 
     val imageSlots: Int get() = (OutgoingMessage.MAX_IMAGES - images.size - preparingImages).coerceAtLeast(0)
 }
@@ -110,19 +117,85 @@ class NewTaskFlow(
     private val scope: CoroutineScope,
     private val backend: SessionCreator,
     private val saveLastProject: suspend (String) -> Unit = {},
+    /** 这台电脑接的 agent（最近一次连接时读到的）。 */
+    private val agents: () -> List<AgentInfo> = { emptyList() },
+    /** 上一次用的 agent。 */
+    private val lastAgent: () -> String? = { null },
+    private val saveLastAgent: suspend (String) -> Unit = {},
 ) {
     private val mutable = MutableStateFlow(NewTaskState())
     val state: StateFlow<NewTaskState> = mutable.asStateFlow()
 
-    /** 展开时读取模型和审批方式的列表（默认值从这里来）。读不到不影响开始任务，只是不能改选。 */
+    /** 用户这次选的 agent（还没选时为 null）。 */
+    private var chosenAgent: String? = null
+
+    /** 这次用的 agent：用户选的 → 上次用的 → 默认的（第一个）。电脑只有一个 agent 时为 null（不发 agent 字段）。 */
+    private fun effectiveAgent(): AgentInfo? {
+        val list = agents()
+        if (list.size < 2) return null
+        return listOfNotNull(chosenAgent, lastAgent()).firstNotNullOfOrNull { id -> list.firstOrNull { it.id == id } } ?: list.first()
+    }
+
+    /**
+     * 展开时读取模型和审批方式的列表（默认值从这里来）。读不到不影响开始任务，只是不能改选。
+     * 换了 agent 时丢掉旧的列表和选择，重新读。
+     */
     fun loadOptions() {
+        val agent = effectiveAgent()
+        val caps = agent?.capabilities ?: agents().firstOrNull()?.capabilities
+        if (mutable.value.optionsAgent != agent?.id || mutable.value.agent != agent?.id) {
+            mutable.update {
+                it.copy(
+                    agent = agent?.id,
+                    optionsAgent = agent?.id,
+                    models = null,
+                    presets = null,
+                    model = null,
+                    preset = null,
+                    imageNotice = null,
+                )
+            }
+        }
+        mutable.update { it.copy(agentImages = caps?.images) }
         val current = mutable.value
-        if (current.models == null) {
-            scope.launch { runCatchingApi { backend.models() }?.let { list -> mutable.update { it.copy(models = list) } } }
+        val id = agent?.id
+        if (current.models == null && caps?.models != false) {
+            scope.launch {
+                runCatchingApi { backend.models(id) }?.let { list ->
+                    mutable.update {
+                        if (it.optionsAgent ==
+                            id
+                        ) {
+                            it.copy(models = list)
+                        } else {
+                            it
+                        }
+                    }
+                }
+            }
         }
-        if (current.presets == null) {
-            scope.launch { runCatchingApi { backend.presets() }?.let { list -> mutable.update { it.copy(presets = list) } } }
+        if (current.presets == null && caps?.permissionPresets != false) {
+            scope.launch {
+                runCatchingApi { backend.presets(id) }?.let { list ->
+                    mutable.update {
+                        if (it.optionsAgent ==
+                            id
+                        ) {
+                            it.copy(presets = list)
+                        } else {
+                            it
+                        }
+                    }
+                }
+            }
         }
+    }
+
+    /** 选了 agent（输入框上方那一排）。 */
+    fun chooseAgent(id: String) {
+        if (mutable.value.starting) return
+        chosenAgent = id
+        loadOptions()
     }
 
     fun chooseProject(pick: ProjectPick) = mutable.update { it.copy(project = pick, error = null) }
@@ -191,9 +264,10 @@ class NewTaskFlow(
         mutable.update { it.copy(starting = true, error = null, imageNotice = null) }
         scope.launch {
             val workspaceId = (project as? ProjectPick.Existing)?.workspace?.workspaceId
+            val agent = current.agent
             val sessionId =
                 try {
-                    backend.create(workspaceId)
+                    backend.create(workspaceId, agent)
                 } catch (e: ApiException) {
                     fail(e)
                     return@launch
@@ -202,6 +276,7 @@ class NewTaskFlow(
                     return@launch
                 }
             runCatchingApi { saveLastProject(workspaceId ?: NO_PROJECT) }
+            agent?.let { runCatchingApi { saveLastAgent(it) } }
             val state = mutable.value
             val model = state.model?.takeIf { it != state.models?.default }
             val preset = state.preset?.takeIf { it != state.presets?.default }
@@ -238,7 +313,18 @@ class NewTaskFlow(
     }
 
     /** 界面已经进入了新会话：清掉这次的选择，下次展开从默认值开始。 */
-    fun consumeStarted() = mutable.update { NewTaskState(models = it.models, presets = it.presets) }
+    fun consumeStarted() {
+        chosenAgent = null
+        mutable.update {
+            NewTaskState(
+                agent = it.agent,
+                optionsAgent = it.optionsAgent,
+                agentImages = it.agentImages,
+                models = it.models,
+                presets = it.presets,
+            )
+        }
+    }
 
     fun dismissImageNotice() = mutable.update { it.copy(imageNotice = null) }
 
@@ -263,7 +349,7 @@ class NewTaskFlow(
         when {
             e is OfflineException || e is ApiException.Network -> CreateError.OFFLINE
             e is ApiException && e.isTokenInvalid -> CreateError.NEEDS_PAIRING
-            e is ApiException.Http && (e.code == ErrorCode.DSH_UNAVAILABLE || e.status == HTTP_UNAVAILABLE) -> CreateError.DSH_UNAVAILABLE
+            e is ApiException.Http && (e.code.isUnavailable || e.status == HTTP_UNAVAILABLE) -> CreateError.DSH_UNAVAILABLE
             else -> CreateError.FAILED
         }
 }

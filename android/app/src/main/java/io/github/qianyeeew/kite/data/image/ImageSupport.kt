@@ -19,6 +19,9 @@ enum class ImageSupport {
 
     /** 当前模型只能读文字。 */
     TEXT_ONLY_MODEL,
+
+    /** 这个 agent 不收图片（能力表里 images 为 false）。 */
+    AGENT_NO_IMAGES,
     ;
 
     val canAdd: Boolean get() = this == YES || this == UNKNOWN
@@ -30,8 +33,11 @@ enum class ImageSupport {
         fun of(
             models: ModelList?,
             model: ModelRef?,
+            /** 能力表里的 images；null 是旧电脑端，按 [ModelList.imageInput] 判断。 */
+            agentImages: Boolean? = null,
         ): ImageSupport =
             when {
+                agentImages == false -> AGENT_NO_IMAGES
                 models == null -> CHECKING
                 !models.imageInput -> OLD_PLUGIN
                 else ->

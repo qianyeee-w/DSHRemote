@@ -1,6 +1,7 @@
 package io.github.qianyeeew.kite.ui.sessions
 
 import io.github.qianyeeew.kite.data.api.Approval
+import io.github.qianyeeew.kite.data.api.ApprovalDecision
 import io.github.qianyeeew.kite.data.api.Attention
 import io.github.qianyeeew.kite.data.api.AttentionKind
 import io.github.qianyeeew.kite.data.api.AttentionRef
@@ -156,7 +157,7 @@ class SessionListViewModelTest {
                 )
             val state = withTimeout(5_000) { vm.state.first { it?.sections?.active?.isNotEmpty() == true } }!!
             assertEquals(ActiveItem.Waiting(session("w", SessionStatus.WAITING, 1), shell), state.sections.active.single())
-            vm.attention.decide(shell, allow = true)
+            vm.attention.decide(shell, ApprovalDecision.ALLOW)
             val after =
                 withTimeout(
                     5_000,
@@ -190,16 +191,19 @@ class SessionListViewModelTest {
             return workspaces
         }
 
-        override suspend fun create(workspaceId: String?): String {
+        override suspend fun create(
+            workspaceId: String?,
+            agent: String?,
+        ): String {
             created += workspaceId
             gate?.await()
             createError?.let { throw it }
             return "s_new"
         }
 
-        override suspend fun models() = ModelList(default = null, models = emptyList())
+        override suspend fun models(agent: String?) = ModelList(default = null, models = emptyList())
 
-        override suspend fun presets() = PermissionPresetList(default = null, presets = emptyList())
+        override suspend fun presets(agent: String?) = PermissionPresetList(default = null, presets = emptyList())
 
         override suspend fun setModel(
             sessionId: String,

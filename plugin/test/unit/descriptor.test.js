@@ -12,10 +12,16 @@ import { listenError } from '@kite/core/listen-error.js'
 test('/v1/info 中 DSH 的字段：基线、当前版本、是否兼容', () => {
   let status = { version: /** @type {string | null} */ (null), compatible: /** @type {boolean | null} */ (null) }
   const descriptor = dshDescriptor(() => status)
-  assert.deepEqual(descriptor.info(), { dsh: { baseline: DSH_BASELINE_VERSION, version: null, compatible: null } })
+  assert.deepEqual(descriptor.info().dsh, { baseline: DSH_BASELINE_VERSION, version: null, compatible: null })
   // 每次读取当前状态
   status = { version: '0.2.2-rc.1', compatible: true }
-  assert.deepEqual(descriptor.info(), { dsh: { baseline: DSH_BASELINE_VERSION, version: '0.2.2-rc.1', compatible: true } })
+  assert.deepEqual(descriptor.info().dsh, { baseline: DSH_BASELINE_VERSION, version: '0.2.2-rc.1', compatible: true })
+  // 多个 agent：只有 dsh，版本同上，思考强度没有
+  const [agent, ...rest] = /** @type {any[]} */ (descriptor.info().agents)
+  assert.equal(rest.length, 0)
+  assert.deepEqual({ ...agent, capabilities: undefined }, { id: 'dsh', name: 'DeepSeek Harness', version: '0.2.2-rc.1', compatible: true, capabilities: undefined })
+  assert.equal(agent.capabilities.thinkingLevels, false)
+  assert.equal(agent.capabilities.steer, true)
   assert.deepEqual(Object.keys(descriptor.info().dsh ?? {}), ['baseline', 'version', 'compatible'])
 })
 

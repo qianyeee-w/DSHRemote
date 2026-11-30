@@ -1,5 +1,7 @@
 package io.github.qianyeeew.kite.data.live
 
+import io.github.qianyeeew.kite.data.api.AgentCapabilities
+import io.github.qianyeeew.kite.data.api.AgentInfo
 import io.github.qianyeeew.kite.data.api.Attention
 import io.github.qianyeeew.kite.data.api.Message
 import io.github.qianyeeew.kite.data.api.SessionPlan
@@ -99,7 +101,22 @@ data class HostLiveState(
      * 显示「多久以前」时用它换算，见 [io.github.qianyeeew.kite.ui.common.serverNow]。
      */
     val clockOffsetMillis: Long = 0,
-)
+    /**
+     * 这台电脑接的 agent（连接时由 `/v1/info` 得出，旧电脑端合成为只有 DSH，见 [io.github.qianyeeew.kite.data.api.effectiveAgents]）。
+     * 还没连上过时为空列表，按 [AgentCapabilities.UNKNOWN] 处理。
+     */
+    val agents: List<AgentInfo> = emptyList(),
+) {
+    /** 会话所属的 agent：旧电脑端的会话没有 agent 字段，算默认 agent。 */
+    fun agentOf(session: SessionSummary?): AgentInfo? =
+        session?.agent?.let { id -> agents.firstOrNull { it.id == id } } ?: agents.firstOrNull()
+
+    /** 会话所属 agent 的能力；还不知道时按旧电脑端处理（和改动前一样）。 */
+    fun capabilitiesOf(session: SessionSummary?): AgentCapabilities = agentOf(session)?.capabilities ?: AgentCapabilities.UNKNOWN
+
+    /** 有多个 agent 时，界面上要写明会话属于哪个。 */
+    val multipleAgents: Boolean get() = agents.size > 1
+}
 
 /** 实时流中需要通知或界面处理的事件（不包括已经反映在 [HostLiveState] 中的状态变化）。 */
 sealed interface LiveEvent {

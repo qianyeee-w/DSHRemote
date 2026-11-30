@@ -1,5 +1,6 @@
 package io.github.qianyeeew.kite.devserver
 
+import io.github.qianyeeew.kite.data.api.ApprovalDecision
 import io.github.qianyeeew.kite.data.api.AttentionAnswer
 import io.github.qianyeeew.kite.data.api.AttentionKind
 import io.github.qianyeeew.kite.data.api.MessageRole
@@ -94,7 +95,7 @@ class AttentionDevServerTest {
             val approval = waiting.attention.single()
             assertTrue("插件补上了要执行的命令：${approval.approval}", approval.approval?.summary?.contains("echo") == true)
 
-            withContext(main) { vm.attention.decide(approval, allow = true) }
+            withContext(main) { vm.attention.decide(approval, ApprovalDecision.ALLOW) }
             await("卡片收起") { it.attention.isEmpty() }
             assertEquals(
                 Resolution.ANSWERED_HERE,
@@ -147,14 +148,14 @@ class AttentionDevServerTest {
                     .single()
 
             // 另一台设备（相当于在 Desktop 上点了拒绝）先处理
-            desktop.answer(approval.attentionId, AttentionAnswer.Decision(allow = false))
+            desktop.answer(approval.attentionId, AttentionAnswer.Decision(ApprovalDecision.REJECT))
             await("手机上收起") { it.attention.isEmpty() }
             val notice = withTimeoutOrNull(10_000) { vm.attention.notice.first { it != null } }
             assertEquals("提示「已在其他地方处理」", Resolution.ELSEWHERE, notice)
 
             // 晚到的回答得到 409，同样当作「已在其他地方处理」
             val late = AttentionHandler(CoroutineScope(main), LiveAttentionResponder(manager, HOST_ID), emptyFlow())
-            withContext(main) { late.decide(approval, allow = true) }
+            withContext(main) { late.decide(approval, ApprovalDecision.ALLOW) }
             val resolution =
                 withTimeout(
                     10_000,

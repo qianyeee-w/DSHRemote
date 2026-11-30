@@ -2,6 +2,7 @@ package io.github.qianyeeew.kite.ui.attention
 
 import io.github.qianyeeew.kite.data.api.ApiException
 import io.github.qianyeeew.kite.data.api.Approval
+import io.github.qianyeeew.kite.data.api.ApprovalDecision
 import io.github.qianyeeew.kite.data.api.Attention
 import io.github.qianyeeew.kite.data.api.AttentionAnswer
 import io.github.qianyeeew.kite.data.api.AttentionKind
@@ -56,11 +57,11 @@ class AttentionHandlerTest {
     fun allowIsSentOnceAndResolvesHere() {
         gate = CompletableDeferred()
         handler.shown(listOf("a1"))
-        handler.decide(approval, allow = true)
+        handler.decide(approval, ApprovalDecision.ALLOW)
         assertTrue(ui("a1").submitting)
-        handler.decide(approval, allow = false)
+        handler.decide(approval, ApprovalDecision.REJECT)
         gate!!.complete(Unit)
-        assertEquals(listOf("a1" to AttentionAnswer.Decision(true)), answers)
+        assertEquals(listOf("a1" to AttentionAnswer.Decision(ApprovalDecision.ALLOW)), answers)
         assertEquals(Resolution.ANSWERED_HERE, ui("a1").resolution)
         // 之后收到自己这台设备的 attention.resolved，不提示
         events.tryEmit(LiveEvent.AttentionResolved("h1", "a1", "s1", ResolvedBy.THIS_DEVICE))
@@ -71,7 +72,7 @@ class AttentionHandlerTest {
     fun conflictMeansHandledElsewhere() {
         handler.shown(listOf("a1"))
         failWith = ApiException.Http(409, ErrorCode.ATTENTION_RESOLVED, null)
-        handler.decide(approval, allow = false)
+        handler.decide(approval, ApprovalDecision.REJECT)
         assertEquals(Resolution.ELSEWHERE, ui("a1").resolution)
         assertEquals(Resolution.ELSEWHERE, handler.notice.value)
         handler.dismissNotice()
@@ -85,7 +86,7 @@ class AttentionHandlerTest {
         assertEquals(Resolution.ELSEWHERE, ui("a1").resolution)
         assertEquals(Resolution.ELSEWHERE, handler.notice.value)
         // 已经结束的事项不能再提交
-        handler.decide(approval, allow = true)
+        handler.decide(approval, ApprovalDecision.ALLOW)
         assertTrue(answers.isEmpty())
     }
 
@@ -99,16 +100,16 @@ class AttentionHandlerTest {
     @Test
     fun networkErrorsCanBeRetried() {
         failWith = ApiException.Network(IOException("x"))
-        handler.decide(approval, allow = true)
+        handler.decide(approval, ApprovalDecision.ALLOW)
         assertEquals(AttentionError.OFFLINE, ui("a1").error)
         assertNull(ui("a1").resolution)
 
         failWith = OfflineException()
-        handler.decide(approval, allow = true)
+        handler.decide(approval, ApprovalDecision.ALLOW)
         assertEquals(AttentionError.OFFLINE, ui("a1").error)
 
         failWith = null
-        handler.decide(approval, allow = true)
+        handler.decide(approval, ApprovalDecision.ALLOW)
         assertEquals(Resolution.ANSWERED_HERE, ui("a1").resolution)
         assertEquals(3, answers.size)
     }
@@ -116,7 +117,7 @@ class AttentionHandlerTest {
     @Test
     fun otherErrors() {
         failWith = ApiException.Http(404, ErrorCode.NOT_FOUND, null)
-        handler.decide(approval, allow = true)
+        handler.decide(approval, ApprovalDecision.ALLOW)
         assertEquals(Resolution.GONE, ui("a1").resolution)
 
         failWith = ApiException.Http(400, ErrorCode.BAD_REQUEST, null)
@@ -128,7 +129,7 @@ class AttentionHandlerTest {
         assertEquals(AttentionError.REJECTED, ui("a3").error)
 
         failWith = ApiException.Http(502, ErrorCode.DSH_ERROR, null)
-        handler.decide(approval.copy(attentionId = "a4"), allow = true)
+        handler.decide(approval.copy(attentionId = "a4"), ApprovalDecision.ALLOW)
         assertEquals(AttentionError.FAILED, ui("a4").error)
     }
 

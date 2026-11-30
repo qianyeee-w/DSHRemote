@@ -48,6 +48,7 @@ const stringOrNull = (value) => (typeof value === 'string' ? value : null)
 /**
  * @typedef {object} SessionSummary
  * @property {string} sessionId
+ * @property {'dsh'} agent 会话属于哪个 agent（protocol.md 5.1），插件里只有 dsh
  * @property {string | null} title
  * @property {string | null} workspaceId
  * @property {string | null} cwd
@@ -129,6 +130,7 @@ export function convertSessionList(list, workspaces, attentionOf, digestOf = () 
     const attention = attentionOf(item.sessionId)
     sessions.push({
       sessionId: item.sessionId,
+      agent: 'dsh',
       title: stringOrNull(values.title),
       workspaceId: workspaceOf.get(item.sessionId) ?? null,
       cwd: stringOrNull(item.cwd) ?? stringOrNull(values.workingDirectory),

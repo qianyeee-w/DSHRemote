@@ -2,6 +2,7 @@ package io.github.qianyeeew.kite.ui.chat
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.qianyeeew.kite.data.api.AgentCapabilities
 import io.github.qianyeeew.kite.data.api.ApiException
 import io.github.qianyeeew.kite.data.api.Attention
 import io.github.qianyeeew.kite.data.api.ErrorCode
@@ -14,10 +15,12 @@ import io.github.qianyeeew.kite.data.api.OutgoingImage
 import io.github.qianyeeew.kite.data.api.OutgoingMessage
 import io.github.qianyeeew.kite.data.api.PermissionPresetList
 import io.github.qianyeeew.kite.data.api.PromptMode
+import io.github.qianyeeew.kite.data.api.ReadOnly
 import io.github.qianyeeew.kite.data.api.SessionPlan
 import io.github.qianyeeew.kite.data.api.SessionStatus
 import io.github.qianyeeew.kite.data.api.SessionSummary
 import io.github.qianyeeew.kite.data.api.SessionUsage
+import io.github.qianyeeew.kite.data.api.ThinkingLevelList
 import io.github.qianyeeew.kite.data.api.Turn
 import io.github.qianyeeew.kite.data.api.Workspace
 import io.github.qianyeeew.kite.data.chat.ChatTimeline
@@ -63,13 +66,19 @@ interface ChatBackend {
 
     suspend fun cancel()
 
-    suspend fun models(): ModelList
+    /** [agent] 是会话所属的 agent（旧电脑端为 null，不发 `?agent=`）。 */
+    suspend fun models(agent: String? = null): ModelList
 
     suspend fun setModel(model: ModelRef)
 
-    suspend fun permissionPresets(): PermissionPresetList
+    suspend fun permissionPresets(agent: String? = null): PermissionPresetList
 
     suspend fun setPermissionPreset(preset: String)
+
+    /** 思考强度（只在 agent 有这项能力时调用）。 */
+    suspend fun thinkingLevels(agent: String? = null): ThinkingLevelList = throw OfflineException()
+
+    suspend fun setThinkingLevel(level: String): Unit = throw OfflineException()
 
     /** 电脑上的项目，用来在顶栏显示项目名。 */
     suspend fun workspaces(): List<Workspace>
@@ -101,13 +110,19 @@ class LiveChatBackend(
 
     override suspend fun cancel() = api().cancel(sessionId)
 
-    override suspend fun models(): ModelList = api().models()
+    override suspend fun models(agent: String?): ModelList = api().models(agent)
 
     override suspend fun setModel(model: ModelRef) {
         api().setModel(sessionId, model)
     }
 
-    override suspend fun permissionPresets(): PermissionPresetList = api().permissionPresets()
+    override suspend fun permissionPresets(agent: String?): PermissionPresetList = api().permissionPresets(agent)
+
+    override suspend fun thinkingLevels(agent: String?): ThinkingLevelList = api().thinkingLevels(agent)
+
+    override suspend fun setThinkingLevel(level: String) {
+        api().setThinkingLevel(sessionId, level)
+    }
 
     override suspend fun setPermissionPreset(preset: String) {
         api().setPermissionPreset(sessionId, preset)
@@ -184,7 +199,14 @@ data class ChatState(
     val preparingImages: Int = 0,
     /** 现在能不能加图片。 */
     val imageSupport: ImageSupport = ImageSupport.CHECKING,
+    /** 会话所属 agent 的能力（protocol.md 第 4 节「多个 agent」）：没有的功能不显示入口。 */
+    val capabilities: AgentCapabilities = AgentCapabilities.UNKNOWN,
+    /** 电脑有多个 agent 时，顶栏写会话属于哪个；只有一个时为 null。 */
+    val agentName: String? = null,
 ) {
+    /** 只读会话（protocol.md 5.1）：不能发消息、停止和切换，输入框换成一行说明。 */
+    val readOnly: ReadOnly? get() = session?.readOnly
+
     /** 还能再加几张图片。 */
     val imageSlots: Int get() = (OutgoingMessage.MAX_IMAGES - images.size - preparingImages).coerceAtLeast(0)
 
@@ -240,6 +262,9 @@ enum class ChatNotice {
     /** 旧插件不能发图片。 */
     IMAGES_OLD_PLUGIN,
 
+    /** 这个 agent 不收图片。 */
+    IMAGES_AGENT,
+
     /** 还没确认能不能发图片（没读到模型列表）。 */
     IMAGES_CHECKING,
 }
@@ -284,9 +309,13 @@ sealed interface Picker {
     data class Presets(
         val list: PermissionPresetList,
     ) : Picker
+
+    data class ThinkingLevels(
+        val list: ThinkingLevelList,
+    ) : Picker
 }
 
-enum class PickerKind { MODELS, PRESETS }
+enum class PickerKind { MODELS, PRESETS, THINKING }
 
 /** 展开的是哪一种选项；收起时为 null。 */
 val Picker.kind: PickerKind?
@@ -296,6 +325,7 @@ val Picker.kind: PickerKind?
             is Picker.Loading -> kind
             is Picker.Models -> PickerKind.MODELS
             is Picker.Presets -> PickerKind.PRESETS
+            is Picker.ThinkingLevels -> PickerKind.THINKING
         }
 
 /**
@@ -410,6 +440,8 @@ class ChatViewModel(
                 attentionUi = attentionUi,
                 turns = t.turns,
                 clockOffsetMillis = host?.clockOffsetMillis ?: 0,
+                capabilities = host?.capabilitiesOf(session) ?: AgentCapabilities.UNKNOWN,
+                agentName = host?.takeIf { it.multipleAgents }?.agentOf(session)?.name,
             )
         }.combine(names) { base, (name, projects) ->
             base.copy(hostName = name, projectName = projectName(base.session, projects))
@@ -421,7 +453,7 @@ class ChatViewModel(
                     sessionId = sessionId,
                     images = c.images,
                     preparingImages = c.preparing,
-                    imageSupport = ImageSupport.of(c.models, base.session?.model),
+                    imageSupport = ImageSupport.of(c.models, base.session?.model, base.capabilities.images),
                 )
             }.stateIn(viewModelScope, SharingStarted.Eagerly, ChatState(null, LinkStatus.Stopped, emptyList(), false, false, false, false))
 
@@ -540,7 +572,8 @@ class ChatViewModel(
             _notice.value = imageNotice(current.imageSupport)
             return false
         }
-        val mode = if (current.running) PromptMode.STEER else PromptMode.QUEUE
+        // 运行中：agent 能插话就插话；不能（例如 host 接的 agent）就排队，这一轮结束后再发
+        val mode = if (current.running && current.capabilities.steer) PromptMode.STEER else PromptMode.QUEUE
         val message = OutgoingMessage(text, mode, images)
         composer.update { it.copy(images = emptyList()) }
         outbox.update { it.add(message) }
@@ -598,7 +631,7 @@ class ChatViewModel(
         modelsLoad =
             viewModelScope.launch {
                 try {
-                    val list = backend.models()
+                    val list = backend.models(agentParam())
                     composer.update { it.copy(models = list) }
                 } catch (_: ApiException) {
                 } catch (_: OfflineException) {
@@ -708,12 +741,19 @@ class ChatViewModel(
     /** 点了模型：展开它的选项；已经展开时收起；展开着审批方式时换成模型。 */
     fun openModels() =
         openPicker(PickerKind.MODELS) {
-            val list = backend.models()
+            val list = backend.models(agentParam())
             composer.update { it.copy(models = list) }
             Picker.Models(list)
         }
 
-    fun openPresets() = openPicker(PickerKind.PRESETS) { Picker.Presets(backend.permissionPresets()) }
+    fun openPresets() = openPicker(PickerKind.PRESETS) { Picker.Presets(backend.permissionPresets(agentParam())) }
+
+    fun openThinkingLevels() = openPicker(PickerKind.THINKING) { Picker.ThinkingLevels(backend.thinkingLevels(agentParam())) }
+
+    /**
+     * 读列表时的 `?agent=`：会话所属的 agent。旧电脑端的会话没有 agent 字段，不发（旧插件不认识）。
+     */
+    private fun agentParam(): String? = state.value.session?.agent
 
     fun closePicker() {
         pickerLoad?.cancel()
@@ -724,6 +764,8 @@ class ChatViewModel(
     fun chooseModel(model: ModelRef) = change { backend.setModel(model) }
 
     fun choosePreset(preset: String) = change { backend.setPermissionPreset(preset) }
+
+    fun chooseThinkingLevel(level: String) = change { backend.setThinkingLevel(level) }
 
     fun dismissNotice() {
         _notice.value = null
@@ -924,5 +966,6 @@ internal fun imageNotice(support: ImageSupport): ChatNotice =
     when (support) {
         ImageSupport.OLD_PLUGIN -> ChatNotice.IMAGES_OLD_PLUGIN
         ImageSupport.TEXT_ONLY_MODEL -> ChatNotice.IMAGES_NOT_SUPPORTED
+        ImageSupport.AGENT_NO_IMAGES -> ChatNotice.IMAGES_AGENT
         else -> ChatNotice.IMAGES_CHECKING
     }

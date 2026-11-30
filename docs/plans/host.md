@@ -1,6 +1,6 @@
 # 线 B：独立常驻程序 host（ADR 0017）
 
-> 状态：B1 已完成并合并（2026-11-30）；B2、B3 方案已确认，B2 进行中。依据：[ADR 0017](../decisions/0017-standalone-host-multi-agent.md)、[Claude Code 的 ACP 实测](../research/claude-code-acp.md)、[Antigravity 的 ACP 实测](../research/antigravity-acp.md)、`protocol.md` 第 4 节「多个 agent」。
+> 状态：B1 已完成并合并；B2、B3 已完成，等真机验证（2026-11-30）。依据：[ADR 0017](../decisions/0017-standalone-host-multi-agent.md)、[Claude Code 的 ACP 实测](../research/claude-code-acp.md)、[Antigravity 的 ACP 实测](../research/antigravity-acp.md)、`protocol.md` 第 4 节「多个 agent」。
 
 ## 1. 目标和分步
 
@@ -180,3 +180,13 @@ B3 要在手机上试，host 得先在你的电脑上跑起来，所以先做 B2
 3. 思考强度：输入框下面第三项，「模型 · 审批方式 · 思考强度」。
 
 顺序：先 B2（host 能装到你的电脑上），再 B3。
+
+## 13. B2、B3 结果（2026-11-30）
+
+**B2**（PR #11）：安装包 `kite-host-0.1.0.tgz`、`kite-host service install|uninstall|status`、后台日志和进程号文件、agy 和 Claude Code 适配器的版本范围。CI 在 Linux 和 Windows 上真的 `npm install -g` 安装包（含下载 Claude Code 适配器）、用默认配置启动、读 `/v1/info`，都通过。Windows 计划任务的「登录时运行」在普通账户下常常没有权限，改用「启动」文件夹放一个隐藏窗口的启动脚本（见 `src/service.js`）。
+
+**B3**：
+- App：`/v1/info` 的 `dsh` 可以没有，读 `agents` 和能力表（旧电脑端合成为只有 DSH）；会话摘要的 `agent`、`thinkingLevel`、`readOnly`；审批的 `choices` 和「以后都允许」（点了先确认）；`?agent=` 和思考强度；新错误码。界面：新建任务上方选 agent（记住每台电脑上次选的，换 agent 时重新读模型和审批方式）；首页卡片和会话页顶栏在有多个 agent 时写 agent 名；输入框下面第三项「思考强度」；没有 `fork`、`plan` 能力时不显示另开对话和计划条；agent 不能插话时运行中发的消息走排队；只读会话把输入框换成一行说明；host 的权限模式有中文名（每次询问、改文件不问、自动判断、先做计划）；提示文字里写死的「插件」「DSH」改成通用说法。
+- DSH 插件：`/v1/info` 加 `agents`（只有 dsh，没有思考强度），会话摘要加 `agent: dsh`。`protocol.md` 去掉了「待实现」。
+- 测试：App 的 `test`（新增 `MultiAgentApiTest`，三种 `/v1/info`、新字段、请求格式；新任务选 agent；会话页排队和按 agent 读列表）、`lint ktlintCheck`、`assembleDebug`、`devServerTest` 通过；插件 202 个用例和真实 DSH 的 contract（33/33）、e2e 通过。新增的界面测试（「以后都允许」的确认）编译通过，**还没在真机上跑**（这次手机没连着）。
+- 真机验证：`plans/host-device-verification.md`。

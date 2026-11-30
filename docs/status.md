@@ -4,7 +4,7 @@
 
 > 给新加入的 agent：读完根目录的 `AGENTS.md` 后读这一份。它记录项目做到了哪里、我们怎么协作，以及开发中踩过的坑。每完成一个阶段或做出重要决定，都要更新这份文件。
 
-最后更新：2026-11-30（线 B：host B1 完成；中继线 A 验收通过；中继 App 端 A3；中继电脑端 A2；中继服务端 A1；协议加入多 agent 和中继；抽出 packages/core；改名为 Kite；发布 v0.1.0；确定下一阶段：改名 Kite、中继、多 agent，ADR 0015–0017；rc.2 走查的问题修进 rc.3；新版界面第一批 A1–A7 和第二批 B1–B6 全部完成，第三批 C1 完成，下一项 C2（图片附件）；M3 进行中：T1–T5 完成，`v0.1.0-rc.1` 已发布；新增开发优先级建议）
+最后更新：2026-11-30（线 B：host B1–B3 完成，等真机验证；中继线 A 验收通过；中继 App 端 A3；中继电脑端 A2；中继服务端 A1；协议加入多 agent 和中继；抽出 packages/core；改名为 Kite；发布 v0.1.0；确定下一阶段：改名 Kite、中继、多 agent，ADR 0015–0017；rc.2 走查的问题修进 rc.3；新版界面第一批 A1–A7 和第二批 B1–B6 全部完成，第三批 C1 完成，下一项 C2（图片附件）；M3 进行中：T1–T5 完成，`v0.1.0-rc.1` 已发布；新增开发优先级建议）
 
 ## 1. 进度
 
@@ -57,7 +57,7 @@
 
 **发布 v0.1.0（2026-11-29）**：用户在 rc.3 上走查完毕（Windows 官方 Desktop 场景 1–7 通过，不关闭电池优化锁屏也能收到通知，结果见 [`plans/m3-release-verification.md`](plans/m3-release-verification.md)），决定发布 `v0.1.0`。T6 只写了最小版：README 快速开始和 [`release.md`](release.md)（发版手册）；`user-guide.md` 和截图改名之后再写。发布后用户用 `v0.1.0` 覆盖安装 rc 版，配对保留。M3 清单还剩两项没勾：release 包和 debug 包同时安装（没有验证）、用户手册（改名后再写）。
 
-**线 B：host B1（2026-11-30，ADR 0017）**：方案在 [`plans/host.md`](plans/host.md)（B1 host + 通用 ACP 适配器，B2 开机自启和 Windows，B3 App）。先实测了 `agy acp`（[调研](research/antigravity-acp.md)）和「一个 agent 进程托管多个会话」（两种 agent 都可以）。用户的决定：只列 host 自己建的会话；Claude Code 的 ACP 适配器作为依赖锁定版本；思考强度 B1 就做（`protocol.md` 新增「思考强度」）。B1 完成：`host/`（说明见 `host/AGENTS.md`），`security.md` 新增「host」一节；测试和真实 agent 冒烟结果见方案第 9 节。下一步：B2（开机自启、Windows 实测、兼容性检测），或 B3（App 按能力显示、选 agent），开始前各自给方案。
+**线 B：host B1（2026-11-30，ADR 0017）**：方案在 [`plans/host.md`](plans/host.md)（B1 host + 通用 ACP 适配器，B2 开机自启和 Windows，B3 App）。先实测了 `agy acp`（[调研](research/antigravity-acp.md)）和「一个 agent 进程托管多个会话」（两种 agent 都可以）。用户的决定：只列 host 自己建的会话；Claude Code 的 ACP 适配器作为依赖锁定版本；思考强度 B1 就做（`protocol.md` 新增「思考强度」）。B1 完成：`host/`（说明见 `host/AGENTS.md`），`security.md` 新增「host」一节；测试和真实 agent 冒烟结果见方案第 9 节。B2（安装包、开机自启、兼容性）和 B3（App 接 host、插件补 `agents`）也已完成（方案第 13 节），等你在 Windows 和手机上按 [`plans/host-device-verification.md`](plans/host-device-verification.md) 验证。
 
 **下一阶段：改名 Kite、中继、多 agent（2026-11-28 确定）**：用户确认 ADR [0015](decisions/0015-rename-to-kite.md)（原仓库改名为 Kite，applicationId 改为 `io.github.qianyeeew.kite`）、[0016](decisions/0016-relay-transport.md)（自建中继，只转发密文；**现阶段只做中继，IPv6 直连和打洞只预留设计**）、[0017](decisions/0017-standalone-host-multi-agent.md)（抽出 `packages/core`，DSH 仍是插件，新增独立程序 `host/` 用通用 ACP 适配器接 Antigravity 和 Claude Code）。只自用，不开源。顺序：
 

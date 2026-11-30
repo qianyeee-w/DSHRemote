@@ -265,6 +265,8 @@ private fun SessionList(
                     saveGrouping = { container.settings.setHomeGrouping(it.name) },
                     lastProject = container.settings.lastProject(hostId),
                     saveLastProject = { container.settings.setLastProject(hostId, it) },
+                    lastAgent = container.settings.lastAgent(hostId),
+                    saveLastAgent = { container.settings.setLastAgent(hostId, it) },
                     seen = container.reads.records.map { it[hostId] },
                     reconnect = container.reads.reconnects.map { it[hostId] },
                     onDismissReconnect = { container.reads.dismiss(hostId) },

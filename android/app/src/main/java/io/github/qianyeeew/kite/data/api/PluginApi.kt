@@ -128,10 +128,17 @@ class PluginApi(
 
     suspend fun sessions(): List<SessionSummary> = get(listOf("sessions"), SessionList.serializer()).sessions
 
-    /** 新建会话，返回 sessionId。[workspaceId] 为 null 时不归入任何工作区。 */
-    suspend fun createSession(workspaceId: String? = null): String {
+    /**
+     * 新建会话，返回 sessionId。[workspaceId] 为 null 时不归入任何工作区；[agent] 为 null 时用电脑的默认 agent
+     * （旧电脑端只认识一个 agent，不发这个字段）。
+     */
+    suspend fun createSession(
+        workspaceId: String? = null,
+        agent: String? = null,
+    ): String {
         workspaceId?.let(::requireId)
-        val body = encode(CreateSessionRequest.serializer(), CreateSessionRequest(workspaceId))
+        agent?.let(::requireAgent)
+        val body = encode(CreateSessionRequest.serializer(), CreateSessionRequest(workspaceId, agent))
         return send("POST", listOf("sessions"), body = body) { decode(CreateSessionResponse.serializer(), it) }.sessionId
     }
 
@@ -234,7 +241,8 @@ class PluginApi(
 
     // ---------------------------------------------------------------- 模型和权限模式
 
-    suspend fun models(): ModelList = get(listOf("models"), ModelList.serializer())
+    /** 模型列表。[agent] 为 null 时是默认 agent 的（旧电脑端不发 `?agent=`）。 */
+    suspend fun models(agent: String? = null): ModelList = get(listOf("models"), ModelList.serializer(), agentQuery(agent))
 
     suspend fun setModel(
         sessionId: String,
@@ -245,7 +253,29 @@ class PluginApi(
         return send("POST", listOf("sessions", sessionId, "model"), body = body) { decode(SetModelResponse.serializer(), it) }.model
     }
 
-    suspend fun permissionPresets(): PermissionPresetList = get(listOf("permission-presets"), PermissionPresetList.serializer())
+    suspend fun permissionPresets(agent: String? = null): PermissionPresetList =
+        get(listOf("permission-presets"), PermissionPresetList.serializer(), agentQuery(agent))
+
+    /** 思考强度（protocol.md 第 4 节「思考强度」）。只在 agent 有 `thinkingLevels` 能力时调用。 */
+    suspend fun thinkingLevels(agent: String? = null): ThinkingLevelList =
+        get(listOf("thinking-levels"), ThinkingLevelList.serializer(), agentQuery(agent))
+
+    suspend fun setThinkingLevel(
+        sessionId: String,
+        level: String,
+    ): String {
+        requireId(sessionId)
+        val body = encode(SetThinkingLevelRequest.serializer(), SetThinkingLevelRequest(level))
+        return send("POST", listOf("sessions", sessionId, "thinking-level"), body = body) {
+            decode(SetThinkingLevelResponse.serializer(), it)
+        }.thinkingLevel
+    }
+
+    private fun agentQuery(agent: String?): Map<String, String> =
+        agent?.let {
+            requireAgent(it)
+            mapOf("agent" to it)
+        } ?: emptyMap()
 
     suspend fun setPermissionPreset(
         sessionId: String,
@@ -272,7 +302,7 @@ class PluginApi(
         val body =
             when (answer) {
                 is AttentionAnswer.Decision ->
-                    encode(DecisionRequest.serializer(), DecisionRequest(if (answer.allow) "allow" else "reject"))
+                    encode(DecisionRequest.serializer(), DecisionRequest(answer.decision.wire))
                 is AttentionAnswer.Answers -> encode(AnswersRequest.serializer(), AnswersRequest(answer.answers))
             }
         send("POST", listOf("attention", attentionId, "answer"), body = body) { decode(AnswerResponse.serializer(), it) }
@@ -406,6 +436,11 @@ class PluginApi(
 
         /** protocol.md 4：路径中的 id 只能由字母、数字、`_`、`-` 组成，最长 128 个字符。也防止 `..` 之类改变路径。 */
         private fun requireId(id: String) = require(ID.matches(id)) { "id 格式不对" }
+
+        /** agent 的 id（protocol.md 第 4 节「多个 agent」） */
+        private val AGENT_ID = Regex("^[a-z][a-z0-9-]{0,31}$")
+
+        private fun requireAgent(id: String) = require(AGENT_ID.matches(id)) { "agent 格式不对" }
     }
 }
 

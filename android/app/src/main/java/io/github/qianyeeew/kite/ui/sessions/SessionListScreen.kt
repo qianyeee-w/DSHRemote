@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.qianyeeew.kite.R
+import io.github.qianyeeew.kite.data.api.ApprovalDecision
 import io.github.qianyeeew.kite.data.api.Attention
 import io.github.qianyeeew.kite.data.api.SessionSummary
 import io.github.qianyeeew.kite.data.live.LinkStatus
@@ -172,6 +173,7 @@ fun SessionListScreen(
                 onClearProject = viewModel.newTask::clearProject,
                 onChooseModel = viewModel.newTask::chooseModel,
                 onChoosePreset = viewModel.newTask::choosePreset,
+                onChooseAgent = viewModel.newTask::chooseAgent,
                 onStart = viewModel.newTask::start,
                 onStarted = {
                     navigation.onTaskStarted(it)
@@ -379,7 +381,12 @@ fun SessionListContent(
                             group.sessions.forEach { session ->
                                 RecentRow(
                                     session,
-                                    project = if (state.grouping == HomeGrouping.PROJECT) null else projectNameOf(session, workspaces),
+                                    // 电脑有多个 agent 时，项目名后面写会话属于哪个 agent
+                                    project =
+                                        listOfNotNull(
+                                            if (state.grouping == HomeGrouping.PROJECT) null else projectNameOf(session, workspaces),
+                                            agentLabel(state, session),
+                                        ).joinToString(" · ").ifEmpty { null },
                                     unread = session.sessionId in sections.unread,
                                     draft = state.drafts[session.sessionId],
                                     online = online,
@@ -420,6 +427,7 @@ fun SessionListContent(
                     online = online,
                     actions = newTaskActions,
                     startMenu = startMenu,
+                    agents = state.agents,
                     modifier =
                         Modifier
                             .align(Alignment.BottomCenter)
@@ -913,9 +921,9 @@ private fun AttentionRow(
                     }
                     PillPair(
                         stringResource(R.string.attention_reject),
-                        { actions.onDecide(attention, false) },
+                        { actions.onDecide(attention, ApprovalDecision.REJECT) },
                         stringResource(R.string.attention_allow),
-                        { actions.onDecide(attention, true) },
+                        { actions.onDecide(attention, ApprovalDecision.ALLOW) },
                         enabled = !busy,
                         size = PillSize.COMPACT,
                     )
@@ -1222,3 +1230,12 @@ private const val STALE_ALPHA = 0.6f
 
 /** 输入框展开时盖在首页上的那层页面底色（设计规格第 3 节：60%–78%）。 */
 private const val SCRIM_ALPHA = 0.78f
+
+/** 电脑有多个 agent 时，会话属于哪个 agent 的名字；只有一个时为 null（不写）。 */
+internal fun agentLabel(
+    state: SessionListState,
+    session: SessionSummary,
+): String? =
+    state.agents.takeIf { it.size > 1 }?.let { agents ->
+        agents.firstOrNull { it.id == session.agent }?.name ?: agents.first().name
+    }

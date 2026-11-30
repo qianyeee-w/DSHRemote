@@ -3,7 +3,10 @@ package io.github.qianyeeew.kite.ui.chat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import io.github.qianyeeew.kite.data.api.AgentCapabilities
+import io.github.qianyeeew.kite.data.api.AgentInfo
 import io.github.qianyeeew.kite.data.api.ApiException
+import io.github.qianyeeew.kite.data.api.ApprovalDecision
 import io.github.qianyeeew.kite.data.api.ContextUsage
 import io.github.qianyeeew.kite.data.api.ErrorCode
 import io.github.qianyeeew.kite.data.api.ForkResult
@@ -299,7 +302,7 @@ class ChatViewModelTest {
                 .map { it.attentionId },
         )
         // 本地已经确认结束的事项（例如回答成功、409）立即收起，不等实时流
-        vm.attention.decide(own, allow = true)
+        vm.attention.decide(own, ApprovalDecision.ALLOW)
         assertEquals(
             listOf("a2"),
             vm.state.value.attention
@@ -849,6 +852,40 @@ class ChatViewModelTest {
         assertEquals(ChatNotice.IMAGE_INVALID, vm.notice.value)
     }
 
+    @Test
+    fun agentWithoutSteerQueuesMessagesSentWhileRunningAndListsAreReadForTheSessionsAgent() {
+        val vm = visible()
+        val host =
+            AgentInfo("claude-code", "Claude Code", capabilities = AgentCapabilities(models = true, steer = false, thinkingLevels = true))
+        val other = AgentInfo("antigravity", "Antigravity", capabilities = AgentCapabilities(models = true, steer = true))
+        states.value =
+            mapOf(
+                "h1" to
+                    HostLiveState(
+                        LinkStatus.Online(address),
+                        sessions =
+                            mapOf(
+                                SESSION to
+                                    SessionSummary(
+                                        sessionId = SESSION,
+                                        status = SessionStatus.RUNNING,
+                                        updatedAt = 0,
+                                        agent = "claude-code",
+                                    ),
+                            ),
+                        agents = listOf(other, host),
+                    ),
+            )
+        assertTrue(vm.state.value.capabilities.thinkingLevels)
+        assertFalse(vm.state.value.capabilities.fork)
+        // 电脑有多个 agent：顶栏写这个会话属于哪个
+        assertEquals("Claude Code", vm.state.value.agentName)
+        assertTrue(vm.send("运行中再发"))
+        assertEquals(PromptMode.QUEUE, backend.prompts.last().mode)
+        vm.openModels()
+        assertEquals("claude-code", backend.modelAgents.last())
+    }
+
     private fun viewModel() = ChatViewModel("h1", SESSION, states, backend, { _, _ -> }, resolved)
 
     private fun visible(page: MessagePage = MessagePage(emptyList(), hasMore = false, cursor = null)): ChatViewModel {
@@ -896,6 +933,7 @@ class ChatViewModelTest {
         private val events = Channel<SessionEvent>(Channel.UNLIMITED)
         var subscriptions = 0
         var active = 0
+        val modelAgents = mutableListOf<String?>()
         val pages = mutableMapOf<String?, MessagePage>()
         val pageRequests = mutableListOf<String?>()
         var failNext = false
@@ -974,7 +1012,8 @@ class ChatViewModelTest {
             cancels++
         }
 
-        override suspend fun models(): ModelList {
+        override suspend fun models(agent: String?): ModelList {
+            modelAgents += agent
             check()
             return models
         }
@@ -984,7 +1023,7 @@ class ChatViewModelTest {
             modelChanges += model
         }
 
-        override suspend fun permissionPresets(): PermissionPresetList {
+        override suspend fun permissionPresets(agent: String?): PermissionPresetList {
             check()
             return presets
         }

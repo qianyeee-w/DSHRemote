@@ -2,6 +2,7 @@ package io.github.qianyeeew.kite.ui.sessions
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.qianyeeew.kite.data.api.AgentInfo
 import io.github.qianyeeew.kite.data.api.Attention
 import io.github.qianyeeew.kite.data.api.ModelList
 import io.github.qianyeeew.kite.data.api.ModelRef
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -56,6 +58,8 @@ data class SessionListState(
     val attentionUi: Map<String, AttentionUi> = emptyMap(),
     /** 这台电脑的 id（App 本地的），菜单里标出当前电脑用。 */
     val hostId: String = "",
+    /** 这台电脑接的 agent（protocol.md 第 4 节「多个 agent」）。有多个时新任务上方可以选，卡片上写会话属于哪个。 */
+    val agents: List<AgentInfo> = emptyList(),
     /** 断线一段时间后重新连上，离线期间有新结果时的提示（设计规格 7.1）。 */
     val reconnect: ReconnectLine? = null,
     /** 各会话没发出去的草稿（落地方案 B3），最近列表第二行显示「草稿：…」。 */
@@ -72,12 +76,15 @@ data class ReconnectLine(
 interface SessionCreator {
     suspend fun workspaces(): List<Workspace>
 
-    /** 返回新会话的 id。[workspaceId] 为 null 时由 DSH 决定工作目录。 */
-    suspend fun create(workspaceId: String?): String
+    /** 返回新会话的 id。[workspaceId] 为 null 时由电脑决定工作目录；[agent] 为 null 时用电脑的默认 agent。 */
+    suspend fun create(
+        workspaceId: String?,
+        agent: String? = null,
+    ): String
 
-    suspend fun models(): ModelList
+    suspend fun models(agent: String? = null): ModelList
 
-    suspend fun presets(): PermissionPresetList
+    suspend fun presets(agent: String? = null): PermissionPresetList
 
     suspend fun setModel(
         sessionId: String,
@@ -102,11 +109,14 @@ class PluginSessionCreator(
 ) : SessionCreator {
     override suspend fun workspaces(): List<Workspace> = connected().workspaces()
 
-    override suspend fun create(workspaceId: String?): String = connected().createSession(workspaceId)
+    override suspend fun create(
+        workspaceId: String?,
+        agent: String?,
+    ): String = connected().createSession(workspaceId, agent)
 
-    override suspend fun models(): ModelList = connected().models()
+    override suspend fun models(agent: String?): ModelList = connected().models(agent)
 
-    override suspend fun presets(): PermissionPresetList = connected().permissionPresets()
+    override suspend fun presets(agent: String?): PermissionPresetList = connected().permissionPresets(agent)
 
     override suspend fun setModel(
         sessionId: String,
@@ -148,6 +158,8 @@ class SessionListViewModel(
     /** 新任务上一次用的项目（[NO_PROJECT] 是不指定）。 */
     lastProject: Flow<String?> = flowOf(null),
     saveLastProject: suspend (String) -> Unit = {},
+    lastAgent: Flow<String?> = flowOf(null),
+    saveLastAgent: suspend (String) -> Unit = {},
     /** 这台电脑上哪些结果看过（[io.github.qianyeeew.kite.data.seen.ReadTracker.records]）。 */
     seen: Flow<SeenRecord?> = flowOf(null),
     /** 这台电脑的重连提示（[io.github.qianyeeew.kite.data.seen.ReadTracker.reconnects]）。 */
@@ -180,7 +192,9 @@ class SessionListViewModel(
     fun dismissReconnect() = onDismissReconnect()
 
     /** 首页底部原地展开的新任务（设计规格 7.6）。 */
-    val newTask = NewTaskFlow(viewModelScope, creator, saveLastProject)
+    private val agents = states.map { it[hostId]?.agents.orEmpty() }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val lastAgentValue = lastAgent.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val newTask = NewTaskFlow(viewModelScope, creator, saveLastProject, agents::value, lastAgentValue::value, saveLastAgent)
 
     /** 新任务默认的项目：上一次用的，见 [defaultProject]。 */
     val defaultProject: StateFlow<ProjectPick> =
@@ -224,6 +238,7 @@ class SessionListViewModel(
                 workspaces = workspaces.workspaces,
                 attentionUi = attentionUi,
                 hostId = hostId,
+                agents = hostState?.agents.orEmpty(),
                 drafts = sessionDrafts,
                 reconnect =
                     offline?.let { r ->

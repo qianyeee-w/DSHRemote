@@ -7,7 +7,9 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -50,6 +53,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.qianyeeew.kite.R
+import io.github.qianyeeew.kite.data.api.AgentInfo
 import io.github.qianyeeew.kite.data.api.ModelRef
 import io.github.qianyeeew.kite.data.api.OutgoingMessage
 import io.github.qianyeeew.kite.ui.DesignTheme
@@ -65,6 +69,8 @@ import io.github.qianyeeew.kite.ui.common.ComposerOptionDot
 import io.github.qianyeeew.kite.ui.common.ComposerOptionsRow
 import io.github.qianyeeew.kite.ui.common.KeyboardPanel
 import io.github.qianyeeew.kite.ui.common.LocalPanelDismiss
+import io.github.qianyeeew.kite.ui.common.PillButton
+import io.github.qianyeeew.kite.ui.common.PillSize
 import io.github.qianyeeew.kite.ui.common.StatusMark
 import io.github.qianyeeew.kite.ui.common.StatusMarker
 import io.github.qianyeeew.kite.ui.common.TuckUnderKeyboard
@@ -84,6 +90,8 @@ class NewTaskActions(
     val onClearProject: () -> Unit = {},
     val onChooseModel: (ModelRef) -> Unit = {},
     val onChoosePreset: (String) -> Unit = {},
+    /** 选了 agent（电脑有多个 agent 时，输入框上方那一排）。 */
+    val onChooseAgent: (String) -> Unit = {},
     /** 开始任务；返回 false 表示没有开始。 */
     val onStart: (text: String, project: ProjectPick) -> Boolean = { _, _ -> false },
     /** 任务已经开始（会话已创建）：进入会话。 */
@@ -211,6 +219,8 @@ internal fun NewTaskComposer(
     actions: NewTaskActions,
     modifier: Modifier = Modifier,
     startMenu: NewTaskMenu? = null,
+    /** 电脑接的 agent；有多个时输入框上方一排按钮选（用户的决定），记住每台电脑上次选的。 */
+    agents: List<AgentInfo> = emptyList(),
 ) {
     val colors = DesignTheme.colors
     val focus = remember { FocusRequester() }
@@ -254,6 +264,28 @@ internal fun NewTaskComposer(
             if (uris.isNotEmpty()) actions.onAddImages(uris)
         }
     Column(modifier.fillMaxWidth().panelArea(LocalPanelDismiss.current).testTag("new-task")) {
+        if (agents.size > 1) {
+            Row(
+                Modifier
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 8.dp)
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .testTag("new-task-agents"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                agents.forEach { agent ->
+                    PillButton(
+                        agent.name,
+                        { actions.onChooseAgent(agent.id) },
+                        Modifier.testTag("new-task-agent:${agent.id}"),
+                        primary = agent.id == state.agent,
+                        enabled = !state.starting,
+                        size = PillSize.COMPACT,
+                    )
+                }
+            }
+        }
         Column(
             Modifier
                 .padding(horizontal = 16.dp)

@@ -54,7 +54,7 @@
     <string name="host_remove_link">移除这台电脑</string>
     <string name="host_address_delete">删除这个地址</string>
     <string name="no_hosts_title">还没有配对电脑</string>
-    <string name="no_hosts_body">在电脑的 DSH 里打开 Kite 配对页，然后扫码配对。</string>
+    <string name="no_hosts_body">在电脑上打开 Kite 配对页（DSH 插件或 kite-host），然后扫码配对。</string>
     <string name="status_online">在线</string>
     <string name="status_connecting">连接中</string>
     <string name="status_stopped">未连接</string>
@@ -67,17 +67,17 @@
     <string name="status_detail_online">已连接到 %1$s。</string>
     <string name="status_detail_connecting">正在连接这台电脑……</string>
     <string name="status_detail_stopped">App 在后台时不保持连接。</string>
-    <string name="status_detail_offline_unreachable">所有地址都连不上：电脑可能关机了、手机和电脑不在同一网络，或者防火墙没有放行插件的端口。会自动重试。</string>
-    <string name="status_detail_offline_dsh">插件在运行，但 DeepSeek Harness 暂时不可用（可能正在重启）。会自动重试。</string>
+    <string name="status_detail_offline_unreachable">所有地址都连不上：电脑可能关机了、手机和电脑不在同一网络，或者防火墙没有放行 Kite 的端口。会自动重试。</string>
+    <string name="status_detail_offline_dsh">电脑端在运行，但 DeepSeek Harness 或 agent 暂时不可用（可能正在重启）。会自动重试。</string>
     <string name="status_detail_offline_too_many">这台手机在电脑上的连接数达到上限，通常是切换网络后旧连接还没有被清理。会自动重试。</string>
     <string name="status_detail_offline_disconnected">连接断开了。会自动重试。</string>
-    <string name="status_detail_offline_protocol">插件的回应不符合约定，可能是 App 和插件的版本不匹配。会自动重试。</string>
+    <string name="status_detail_offline_protocol">电脑端的回应不符合约定，可能是 App 和电脑端的版本不匹配。会自动重试。</string>
     <string name="status_detail_dsh_incompatible">电脑上的 DeepSeek Harness 版本（%1$s）不受插件支持。升级 DSH 或插件后会自动恢复。</string>
     <string name="status_detail_dsh_unknown_version">未知</string>
     <string name="status_detail_revoked">这台手机已经在电脑上被撤销，需要重新配对。</string>
     <string name="status_detail_credentials_lost">这台手机上保存的连接凭据无法读取（例如重装过 App），需要重新配对。</string>
-    <string name="status_detail_fingerprint_mismatch">电脑证书的指纹和配对时保存的不一致，已拒绝连接。\n\n可能是这个地址现在是另一台设备（例如换了网络），也可能是电脑上的插件重新生成了证书。换回原来的网络后会自动再试；如果插件重新生成了证书，请重新配对。</string>
-    <string name="status_detail_app_too_old">电脑上的插件比这个 App 新（协议版本 %1$d），请升级 App。</string>
+    <string name="status_detail_fingerprint_mismatch">电脑证书的指纹和配对时保存的不一致，已拒绝连接。\n\n可能是这个地址现在是另一台设备（例如换了网络），也可能是电脑端（DSH 插件或 kite-host）重新生成了证书。换回原来的网络后会自动再试；如果重新生成了证书，请重新配对。</string>
+    <string name="status_detail_app_too_old">电脑端比这个 App 新（协议版本 %1$d），请升级 App。</string>
 
     <!-- 主机管理 -->
     <string name="host_section_name">名称</string>
@@ -122,7 +122,7 @@
     <string name="pair_manual_next">下一步：核对指纹</string>
     <string name="pair_probe_unreachable">连不上这个地址。请确认手机和电脑在同一网络、地址和端口正确，并且电脑的防火墙放行了这个端口。</string>
     <string name="pair_probe_timeout">连接超时。请确认地址和端口正确，并且电脑的防火墙放行了这个端口。</string>
-    <string name="pair_probe_not_tls">这个地址上的服务不是 Kite 插件。请检查端口。</string>
+    <string name="pair_probe_not_tls">这个地址上的服务不是 Kite。请检查端口。</string>
     <string name="pair_probing">正在连接 %1$s……</string>
     <string name="pair_confirm_title">核对证书指纹</string>
     <string name="pair_confirm_body">请确认下面 8 个字符和电脑配对页上「证书指纹」加粗的前 8 位完全一致：</string>
@@ -142,9 +142,9 @@
     <string name="pair_failed_locked_unknown">尝试次数太多，配对暂时锁定，请稍后再试。在电脑上重新生成配对码可以立即解除锁定。</string>
     <string name="pair_failed_device_limit">电脑上已配对的设备达到上限。请在配对页上撤销不用的设备后再试。</string>
     <string name="pair_failed_fingerprint">电脑证书的指纹和预期的不一致，已拒绝连接，配对码没有发出。\n\n请确认是在自己电脑的配对页上操作，并且手机和电脑在同一网络。</string>
-    <string name="pair_failed_unreachable">连不上电脑。请确认手机和电脑在同一网络，并且电脑的防火墙放行了插件的端口。</string>
-    <string name="pair_failed_app_too_old">电脑上的插件比这个 App 新（协议版本 %1$d），请升级 App。</string>
-    <string name="pair_failed_other">配对失败，请稍后再试。如果一直失败，请检查插件和 App 的版本。</string>
+    <string name="pair_failed_unreachable">连不上电脑。请确认手机和电脑在同一网络，并且电脑的防火墙放行了 Kite 的端口。</string>
+    <string name="pair_failed_app_too_old">电脑端比这个 App 新（协议版本 %1$d），请升级 App。</string>
+    <string name="pair_failed_other">配对失败，请稍后再试。如果一直失败，请检查电脑端和 App 的版本。</string>
 
     <!-- 会话列表 -->
     <string name="time_just_now">刚刚</string>
@@ -216,7 +216,7 @@
 
     <!-- 新建会话 -->
     <string name="new_session_offline">电脑不在线，连上后再试。</string>
-    <string name="new_session_dsh_unavailable">DeepSeek Harness 暂时不可用，请稍后再试。</string>
+    <string name="new_session_dsh_unavailable">电脑上的 DeepSeek Harness 或 agent 暂时不可用，请稍后再试。</string>
     <string name="new_session_needs_pairing">这台手机需要重新配对。</string>
     <string name="new_session_failed">新建会话失败，请稍后再试。</string>
 
@@ -246,7 +246,7 @@
     <string name="turn_stopped">已停止</string>
     <string name="turn_failed">失败</string>
     <string name="turn_failed_reason">失败：%1$s</string>
-    <string name="turn_interrupted">已中断，电脑上的 DSH 中途退出过</string>
+    <string name="turn_interrupted">已中断，电脑上的 agent 中途退出过</string>
     <string name="turn_unconfirmed">结果待确认，断线前还在运行</string>
     <string name="chat_turn_elapsed">本轮 %1$s</string>
     <string name="separator_dot">" · "</string>
@@ -297,7 +297,9 @@
     <string name="chat_notice_images_not_supported">当前模型看不了图片。消息没有发出，内容已放回输入框，换一个能看图的模型再发。</string>
     <string name="chat_notice_image_invalid">图片已损坏或格式不支持。消息没有发出，内容已放回输入框。</string>
     <string name="chat_notice_image_unreadable">有的图片读不出来，没有加上。</string>
-    <string name="chat_notice_images_old_plugin">电脑上的插件版本较旧，还不能发图片。升级插件后再试。</string>
+    <string name="chat_notice_images_old_plugin">电脑端版本较旧，还不能发图片。升级后再试。</string>
+    <string name="chat_read_only">这个会话只能看，不能在手机上操作。</string>
+    <string name="chat_notice_images_agent">这个 agent 不收图片。</string>
     <string name="chat_notice_images_checking">还没确认能不能发图片，连上电脑后再试。</string>
     <string name="image_add">添加图片</string>
     <string name="image_add_unavailable">添加图片（现在不可用）</string>
@@ -327,11 +329,15 @@
     <string name="attention_submitting">正在提交</string>
     <string name="attention_allow">允许</string>
     <string name="attention_reject">拒绝</string>
+    <string name="attention_allow_always">以后都允许</string>
+    <string name="attention_allow_always_title">以后都允许？</string>
+    <string name="attention_allow_always_body">这一次允许，并且 agent 以后遇到同类操作不再询问（写进它在电脑上的允许规则，要改回来得在电脑上改）。</string>
+    <string name="attention_allow_always_confirm">以后都允许</string>
     <string name="attention_partial_hint">不需要回答全部问题，没有回答的问题会留空。</string>
     <string name="attention_error_nothing">至少回答一个问题</string>
     <string name="attention_error_too_long">内容太长了，最多 %1$d 个字符</string>
     <string name="attention_error_offline">电脑不在线，连上后再试</string>
-    <string name="attention_error_rejected">插件拒绝了这个回答，可能是 App 和插件的版本不匹配</string>
+    <string name="attention_error_rejected">电脑端拒绝了这个回答，可能是 App 和电脑端的版本不匹配</string>
     <string name="attention_error_failed">提交失败，请稍后再试</string>
     <string name="attention_unknown_kind">这个版本的 App 不认识这类待处理事项，请在电脑上处理。</string>
     <string name="attention_elsewhere">已在其他地方处理</string>
@@ -391,7 +397,7 @@
     <string name="project_start_session">用这个项目</string>
     <string name="project_partial">目录已创建，工作区尚未登记成功。重试只登记这个目录。</string>
     <string name="project_uncertain">创建结果待确认。请刷新父目录；若已出现同名目录，返回并选择「导入已有项目」。</string>
-    <string name="project_upgrade">电脑端插件尚不支持此功能，请先升级插件。</string>
+    <string name="project_upgrade">电脑端尚不支持此功能，请先升级。</string>
     <string name="project_fingerprint">电脑的证书指纹不匹配，已拒绝连接，请重新配对。</string>
     <string name="project_invalid">请检查完整路径和目录名称；名称不能包含分隔符、特殊字符或末尾空格。</string>
     <string name="project_unavailable">无法访问这个目录，请检查目录是否存在及访问权限。</string>

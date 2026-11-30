@@ -1,6 +1,7 @@
 package io.github.qianyeeew.kite.ui.attention
 
 import io.github.qianyeeew.kite.data.api.ApiException
+import io.github.qianyeeew.kite.data.api.ApprovalDecision
 import io.github.qianyeeew.kite.data.api.Attention
 import io.github.qianyeeew.kite.data.api.AttentionAnswer
 import io.github.qianyeeew.kite.data.api.ErrorCode
@@ -135,11 +136,14 @@ class AttentionHandler(
         }
     }
 
-    /** 审批：允许或拒绝（只对这一次请求有效，protocol.md 5.3）。 */
+    /** 审批：允许、以后都允许或拒绝（protocol.md 5.3）。「以后都允许」只在审批的 choices 里有时才能选。 */
     fun decide(
         attention: Attention,
-        allow: Boolean,
-    ) = submit(attention.attentionId, AttentionAnswer.Decision(allow))
+        decision: ApprovalDecision,
+    ) {
+        if (decision !in (attention.approval?.decisions ?: return)) return
+        submit(attention.attentionId, AttentionAnswer.Decision(decision))
+    }
 
     /**
      * 提交提问的回答。先在本地校验，不通过时不发送。返回 true 表示已经发出（结果之后通过 [ui] 反映）。

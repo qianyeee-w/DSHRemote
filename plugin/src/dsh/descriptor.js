@@ -7,6 +7,15 @@ import { DSH_BASELINE_VERSION } from './versions.js'
 
 /** @typedef {{ version: string | null, compatible: boolean | null }} DshVersionStatus */
 
+/** 插件里唯一的 agent 的 id（protocol.md 第 4 节「多个 agent」），会话摘要的 agent 也是它 */
+export const DSH_AGENT_ID = 'dsh'
+
+/** DSH 的能力表：protocol.md 能力表里的功能都有，思考强度没有（返回 501） */
+export const DSH_CAPABILITIES = Object.freeze({
+  workspaces: true, directories: true, fork: true, plan: true, usage: true, steer: true,
+  models: true, permissionPresets: true, thinkingLevels: false, images: true,
+})
+
 /** 端口被占用时，除 VS Code 端口转发外另一个常见的占用者 */
 export const DSH_CONFLICT_HINT = '另一个装了本插件的 DSH'
 
@@ -26,7 +35,11 @@ export function dshDescriptor(status) {
   return {
     info: () => {
       const dsh = status()
-      return { dsh: { baseline: DSH_BASELINE_VERSION, version: dsh.version, compatible: dsh.compatible } }
+      return {
+        dsh: { baseline: DSH_BASELINE_VERSION, version: dsh.version, compatible: dsh.compatible },
+        // 多个 agent（protocol.md 第 4 节）：插件只有 DSH 一个，功能全有，只是没有思考强度
+        agents: [{ id: DSH_AGENT_ID, name: 'DeepSeek Harness', version: dsh.version, compatible: dsh.compatible, capabilities: DSH_CAPABILITIES }],
+      }
     },
     unavailable: DSH_UNAVAILABLE,
   }

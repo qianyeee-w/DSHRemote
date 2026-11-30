@@ -30,6 +30,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.qianyeeew.kite.R
 import io.github.qianyeeew.kite.data.api.Approval
+import io.github.qianyeeew.kite.data.api.ApprovalDecision
 import io.github.qianyeeew.kite.data.api.Attention
 import io.github.qianyeeew.kite.data.api.AttentionKind
 import io.github.qianyeeew.kite.data.api.Question
@@ -40,6 +41,8 @@ import io.github.qianyeeew.kite.data.attention.AnswerForm
 import io.github.qianyeeew.kite.data.attention.QuestionDraft
 import io.github.qianyeeew.kite.data.host.HostAddress
 import io.github.qianyeeew.kite.data.live.LinkStatus
+import io.github.qianyeeew.kite.ui.attention.ALLOW_ALWAYS_CONFIRM_TAG
+import io.github.qianyeeew.kite.ui.attention.ALLOW_ALWAYS_TAG
 import io.github.qianyeeew.kite.ui.attention.APPROVAL_TARGET_SCROLL_TAG
 import io.github.qianyeeew.kite.ui.attention.AttentionCard
 import io.github.qianyeeew.kite.ui.attention.AttentionCardActions
@@ -87,7 +90,7 @@ class AttentionCardUiTest {
                         _,
                         allow,
                         ->
-                        decisions += allow
+                        decisions += allow != ApprovalDecision.REJECT
                     }),
                     cwd = "~/code/app",
                 )
@@ -106,6 +109,37 @@ class AttentionCardUiTest {
         compose.onNodeWithText(text(R.string.attention_reject)).performClick()
         compose.onNodeWithText(text(R.string.attention_allow)).performClick()
         assertEquals(listOf(false, true), decisions)
+    }
+
+    /** host 的 agent 提供「以后都允许」（protocol.md 5.3）：点了先确认一次，确认后才回答（用户的决定）；取消不回答。 */
+    @Test
+    fun allowAlwaysIsOfferedOnlyWhenTheAgentDoesAndAsksForConfirmation() {
+        val decisions = mutableListOf<ApprovalDecision>()
+        val attention =
+            Attention(
+                "a2",
+                "s1",
+                AttentionKind.APPROVAL,
+                approval =
+                    Approval(
+                        "bash",
+                        "要运行一条命令",
+                        "运行命令：rm -rf build",
+                        JsonObject(mapOf("command" to JsonPrimitive("rm -rf build"))),
+                        choices = listOf("allow", "allow-always", "reject"),
+                    ),
+                createdAt = 0,
+            )
+        compose.setContent {
+            KiteTheme { AttentionCard(attention, AttentionUi(), AttentionCardActions(onDecide = { _, d -> decisions += d })) }
+        }
+        compose.onNodeWithTag(ALLOW_ALWAYS_TAG).performClick()
+        compose.onNodeWithText(text(R.string.attention_allow_always_title)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.action_cancel)).performClick()
+        compose.runOnIdle { assertEquals(emptyList<ApprovalDecision>(), decisions) }
+        compose.onNodeWithTag(ALLOW_ALWAYS_TAG).performClick()
+        compose.onNodeWithTag(ALLOW_ALWAYS_CONFIRM_TAG).performClick()
+        compose.runOnIdle { assertEquals(listOf(ApprovalDecision.ALLOW_ALWAYS), decisions) }
     }
 
     @Test

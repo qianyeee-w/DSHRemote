@@ -17,10 +17,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.qianyeeew.kite.R
 import io.github.qianyeeew.kite.data.api.Approval
+import io.github.qianyeeew.kite.data.api.ApprovalDecision
 import io.github.qianyeeew.kite.data.api.Attention
 import io.github.qianyeeew.kite.data.api.AttentionKind
 import io.github.qianyeeew.kite.data.api.Question
@@ -64,7 +71,7 @@ class AttentionCardActions(
     val onCustom: (attention: Attention, questionId: String, text: String) -> Unit = { _, _, _ -> },
     /** 用底部输入框写的答案回答只有一个问题的提问。返回 true 表示已发出。 */
     val onAnswerWithCustom: (attention: Attention, questionId: String, text: String) -> Boolean = { _, _, _ -> false },
-    val onDecide: (attention: Attention, allow: Boolean) -> Unit = { _, _ -> },
+    val onDecide: (attention: Attention, decision: ApprovalDecision) -> Unit = { _, _ -> },
     val onSubmit: (attention: Attention) -> Unit = {},
 ) {
     companion object {
@@ -198,13 +205,43 @@ private fun ApprovalContent(
     StatusLine(ui, onRetry = null)
     Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         BlockButton(stringResource(R.string.attention_reject), {
-            actions.onDecide(attention, false)
+            actions.onDecide(attention, ApprovalDecision.REJECT)
         }, Modifier.weight(1f), enabled = !ui.submitting)
         BlockButton(stringResource(R.string.attention_allow), {
-            actions.onDecide(attention, true)
+            actions.onDecide(attention, ApprovalDecision.ALLOW)
         }, Modifier.weight(1f), primary = true, enabled = !ui.submitting)
     }
+    // 「以后都允许」（protocol.md 5.3）：agent 提供时才有；会写进 agent 自己的允许规则，点了先确认一次（用户的决定）
+    if (ApprovalDecision.ALLOW_ALWAYS in approval.decisions) {
+        var confirming by remember(attention.attentionId) { mutableStateOf(false) }
+        TextButton(
+            onClick = { confirming = true },
+            enabled = !ui.submitting,
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).testTag(ALLOW_ALWAYS_TAG),
+        ) { Text(stringResource(R.string.attention_allow_always)) }
+        if (confirming) {
+            AlertDialog(
+                onDismissRequest = { confirming = false },
+                title = { Text(stringResource(R.string.attention_allow_always_title)) },
+                text = { Text(stringResource(R.string.attention_allow_always_body)) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            confirming = false
+                            actions.onDecide(attention, ApprovalDecision.ALLOW_ALWAYS)
+                        },
+                        modifier = Modifier.testTag(ALLOW_ALWAYS_CONFIRM_TAG),
+                    ) { Text(stringResource(R.string.attention_allow_always_confirm)) }
+                },
+                dismissButton = { TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.action_cancel)) } },
+            )
+        }
+    }
 }
+
+/** 「以后都允许」按钮和确认框里的确定（界面测试用） */
+const val ALLOW_ALWAYS_TAG = "approval-allow-always"
+const val ALLOW_ALWAYS_CONFIRM_TAG = "approval-allow-always-confirm"
 
 /**
  * 提问（7.5）：「需要你决定」、问题、选项列表。只有一个问题而且是单选时，点选项就是回答，没有提交按钮；

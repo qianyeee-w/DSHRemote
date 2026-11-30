@@ -50,6 +50,20 @@ enum class ErrorCode {
     DSH_UNAVAILABLE,
     DSH_ERROR,
     DSH_INCOMPATIBLE,
+
+    /** host：这个 agent 暂时不可用（没装、启动失败、同时运行的任务太多），和 [DSH_UNAVAILABLE] 一样处理。 */
+    AGENT_UNAVAILABLE,
+
+    /** host：agent 拒绝了这个操作，和 [DSH_ERROR] 一样处理。 */
+    AGENT_ERROR,
+    AGENT_INCOMPATIBLE,
+
+    /** 这个 agent 没有这项功能（按能力表本来不该出现，旧 App 或能力表还没读到时可能遇到）。 */
+    NOT_SUPPORTED,
+
+    /** 会话只读，不能操作。 */
+    SESSION_READ_ONLY,
+    PAIRING_LAN_ONLY,
     NOT_FOUND,
     METHOD_NOT_ALLOWED,
     BAD_REQUEST,
@@ -77,3 +91,11 @@ enum class ErrorCode {
 /** token 无效或已被撤销：停止重连，提示重新配对（protocol.md 第 3 节）。 */
 val ApiException.isTokenInvalid: Boolean
     get() = this is ApiException.Http && (code == ErrorCode.TOKEN_INVALID || status == 401)
+
+/** 电脑端暂时不可用：DSH 或者 host 里的某个 agent（protocol.md 第 7 节，两者同样处理）。 */
+val ErrorCode.isUnavailable: Boolean
+    get() =
+        this == ErrorCode.DSH_UNAVAILABLE ||
+            this == ErrorCode.AGENT_UNAVAILABLE ||
+            this == ErrorCode.DSH_INCOMPATIBLE ||
+            this == ErrorCode.AGENT_INCOMPATIBLE

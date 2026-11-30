@@ -309,27 +309,47 @@ fun ChatComposer(
                 val model = state.session?.model?.model ?: stringResource(R.string.design_choose_model)
                 val presetId = state.session?.permissionPreset
                 val preset = permissionLabel(presetId)
-                ComposerOption(
-                    model,
-                    stringResource(R.string.design_model_value, model),
-                    R.drawable.ic_dsh_bolt,
-                    if (picker.kind == PickerKind.MODELS) colors.text else colors.textSecondary,
-                    enabled = state.online,
-                    open = picker.kind == PickerKind.MODELS,
-                    onClick = { openPanel(actions.onOpenModels) },
-                    modifier = Modifier.weight(1f, fill = false).testTag("chat-model"),
-                )
-                ComposerOptionDot()
-                ComposerOption(
-                    preset,
-                    stringResource(R.string.design_permission_value, preset),
-                    R.drawable.ic_dsh_shield,
-                    presetTint(presetId),
-                    enabled = state.online,
-                    open = picker.kind == PickerKind.PRESETS,
-                    onClick = { openPanel(actions.onOpenPresets) },
-                    modifier = Modifier.weight(1f, fill = false).testTag("chat-preset"),
-                )
+                val caps = state.capabilities
+                if (caps.models) {
+                    ComposerOption(
+                        model,
+                        stringResource(R.string.design_model_value, model),
+                        R.drawable.ic_dsh_bolt,
+                        if (picker.kind == PickerKind.MODELS) colors.text else colors.textSecondary,
+                        enabled = state.online,
+                        open = picker.kind == PickerKind.MODELS,
+                        onClick = { openPanel(actions.onOpenModels) },
+                        modifier = Modifier.weight(1f, fill = false).testTag("chat-model"),
+                    )
+                }
+                if (caps.models && caps.permissionPresets) ComposerOptionDot()
+                if (caps.permissionPresets) {
+                    ComposerOption(
+                        preset,
+                        stringResource(R.string.design_permission_value, preset),
+                        R.drawable.ic_dsh_shield,
+                        presetTint(presetId),
+                        enabled = state.online,
+                        open = picker.kind == PickerKind.PRESETS,
+                        onClick = { openPanel(actions.onOpenPresets) },
+                        modifier = Modifier.weight(1f, fill = false).testTag("chat-preset"),
+                    )
+                }
+                // 思考强度：agent 有这项能力时是第三项（用户的决定）
+                if (caps.thinkingLevels) {
+                    if (caps.models || caps.permissionPresets) ComposerOptionDot()
+                    val level = thinkingLabel(state.session?.thinkingLevel)
+                    ComposerOption(
+                        level,
+                        stringResource(R.string.design_thinking_value, level),
+                        R.drawable.ic_dsh_bolt,
+                        if (picker.kind == PickerKind.THINKING) colors.text else colors.textSecondary,
+                        enabled = state.online,
+                        open = picker.kind == PickerKind.THINKING,
+                        onClick = { openPanel(actions.onOpenThinkingLevels) },
+                        modifier = Modifier.weight(1f, fill = false).testTag("chat-thinking"),
+                    )
+                }
                 if (almostFull) {
                     Text(
                         stringResource(R.string.usage_context_almost_full),
@@ -343,8 +363,9 @@ fun ChatComposer(
         }
         val title =
             stringResource(
-                when {
-                    lastPicker.kind == PickerKind.MODELS -> R.string.panel_models
+                when (lastPicker.kind) {
+                    PickerKind.MODELS -> R.string.panel_models
+                    PickerKind.THINKING -> R.string.panel_thinking
                     else -> R.string.panel_permissions
                 },
             )
@@ -415,8 +436,40 @@ private fun PickerChoices(
                     )
                 }
             }
+        is Picker.ThinkingLevels ->
+            if (picker.list.levels.isEmpty()) {
+                PickerMessage(stringResource(R.string.chat_picker_empty), loading = false)
+            } else {
+                picker.list.levels.forEach { level ->
+                    ChoiceRow(
+                        thinkingLabel(level.id, fallback = level.name),
+                        { choose { actions.onChooseThinkingLevel(level.id) } },
+                        Modifier.testTag("chat-thinking:${level.id}"),
+                        selected = level.id == state.session?.thinkingLevel,
+                        contentPadding = rowPadding,
+                    )
+                }
+            }
     }
 }
+
+/** 思考强度的中文名。不认识的 id 用 agent 给的名字（[fallback]），没有时原样显示。 */
+@Composable
+internal fun thinkingLabel(
+    id: String?,
+    fallback: String? = null,
+): String =
+    when (id) {
+        null -> stringResource(R.string.thinking_unknown)
+        "default" -> stringResource(R.string.thinking_default)
+        "minimal" -> stringResource(R.string.thinking_minimal)
+        "low" -> stringResource(R.string.thinking_low)
+        "medium" -> stringResource(R.string.thinking_medium)
+        "high" -> stringResource(R.string.thinking_high)
+        "xhigh" -> stringResource(R.string.thinking_xhigh)
+        "max" -> stringResource(R.string.thinking_max)
+        else -> fallback ?: id
+    }
 
 /** 面板里的一句话：正在读取（带转圈标记），或者没有可选的。 */
 @Composable
@@ -559,6 +612,11 @@ internal fun permissionLabel(preset: String?): String =
         "read-only" -> stringResource(R.string.design_permission_read_only)
         "workspace-write" -> stringResource(R.string.design_permission_workspace)
         "danger-full-access" -> stringResource(R.string.design_permission_full)
+        // host 接的 agent（Claude Code、Antigravity）的权限模式
+        "default" -> stringResource(R.string.permission_ask)
+        "acceptEdits", "accept-edits" -> stringResource(R.string.permission_accept_edits)
+        "auto" -> stringResource(R.string.permission_auto)
+        "plan" -> stringResource(R.string.permission_plan)
         else -> preset
     }
 
@@ -569,5 +627,9 @@ internal fun permissionHint(preset: String): String? =
         "read-only" -> stringResource(R.string.design_permission_read_only_hint)
         "workspace-write" -> stringResource(R.string.design_permission_workspace_hint)
         "danger-full-access" -> stringResource(R.string.design_permission_full_hint)
+        "default" -> stringResource(R.string.permission_ask_hint)
+        "acceptEdits", "accept-edits" -> stringResource(R.string.permission_accept_edits_hint)
+        "auto" -> stringResource(R.string.permission_auto_hint)
+        "plan" -> stringResource(R.string.permission_plan_hint)
         else -> null
     }

@@ -35,6 +35,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.qianyeeew.kite.R
 import io.github.qianyeeew.kite.data.api.Approval
+import io.github.qianyeeew.kite.data.api.ApprovalDecision
 import io.github.qianyeeew.kite.data.api.Attention
 import io.github.qianyeeew.kite.data.api.AttentionKind
 import io.github.qianyeeew.kite.data.api.LastTurn
@@ -165,7 +166,7 @@ class HomeLayoutUiTest {
     /** 卡片里直接允许和拒绝，复用会话页的提交逻辑。 */
     @Test fun approvalCanBeAnsweredFromTheCard() {
         val decisions = mutableListOf<Boolean>()
-        render(actions = AttentionCardActions(onDecide = { _, allow -> decisions += allow }))
+        render(actions = AttentionCardActions(onDecide = { _, allow -> decisions += allow != ApprovalDecision.REJECT }))
         compose.onNodeWithText(text(R.string.attention_reject)).performClick()
         compose.onNodeWithText(text(R.string.attention_allow)).performClick()
         compose.runOnIdle { assertEquals(listOf(false, true), decisions) }

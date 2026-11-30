@@ -224,7 +224,7 @@ function fakeHubDeps(options = {}) {
 }
 
 /** @param {string} id @param {Partial<import('../../src/dsh/facade.js').SessionSummary>} [extra] @returns {import('../../src/dsh/facade.js').SessionSummary} */
-const summary = (id, extra = {}) => ({ sessionId: id, title: id, workspaceId: null, cwd: null, status: 'idle', attention: [], model: null, permissionPreset: null, updatedAt: 1, lastTurn: null, lastReply: null, ...extra })
+const summary = (id, extra = {}) => ({ sessionId: id, agent: 'dsh', title: id, workspaceId: null, cwd: null, status: 'idle', attention: [], model: null, permissionPreset: null, updatedAt: 1, lastTurn: null, lastReply: null, ...extra })
 
 test('任务完成：停止运行并持续一段时间后才发 session.idle；期间又开始运行就不发', async () => {
   const deps = fakeHubDeps({ sessions: () => [summary('s1', { title: '修复登录' })] })

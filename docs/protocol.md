@@ -9,8 +9,6 @@
 
 下文写「插件」的地方是 DSH 插件自己的行为（大多和 DSH 的接口有关）；写「电脑端」的是两者共同的行为。
 
-> **待实现**：标「待实现」的部分（多个 agent、中继，ADR 0016、0017）已经定下，各端按它开发，现有的 DSH 插件和 App 还没有实现。实现后去掉这个标记。
-
 > 状态：M1 已按本文实现（外观层，见 [DSH 会话接口调研](research/dsh-session-api.md) 和 [ADR 0007](decisions/0007-plugin-facade-api.md)），插件的契约测试和端到端测试覆盖了本文的接口。在 Windows 官方 Desktop 上的实机验证见 M1 计划的 T10。
 
 ## 1. 传输
@@ -107,7 +105,7 @@ App 先连接服务器取得证书，计算出指纹，用**大号字体显示�
 
 | 方法 | 路径 | 认证 | 说明 |
 |---|---|---|---|
-| GET | `/v1/info` | 无需认证 | `{ protocol: 1, pluginVersion, dsh: { baseline, version, compatible }, agents }`，用于显示在线状态和检查版本。`pluginVersion` 是电脑端程序（DSH 插件或 host）的版本。插件读不到 DSH 版本时，`version` 和 `compatible` 为 `null`；host 没有 `dsh`。`agents` 待实现，见下方「多个 agent」。响应带标准的 HTTP `Date` 头，App 用它估算电脑和手机的时钟差（会话的 `updatedAt` 等时间来自电脑的时钟） |
+| GET | `/v1/info` | 无需认证 | `{ protocol: 1, pluginVersion, dsh: { baseline, version, compatible }, agents }`，用于显示在线状态和检查版本。`pluginVersion` 是电脑端程序（DSH 插件或 host）的版本。插件读不到 DSH 版本时，`version` 和 `compatible` 为 `null`；host 没有 `dsh`。`agents` 见下方「多个 agent」。响应带标准的 HTTP `Date` 头，App 用它估算电脑和手机的时钟差（会话的 `updatedAt` 等时间来自电脑的时钟） |
 | POST | `/v1/pair` | 无需认证 | 见 2.4 |
 | GET | `/v1/me` | 需要 | 当前设备的信息：`{ deviceId, name, platform, createdAt }` |
 | DELETE | `/v1/me` | 需要 | 设备自行取消配对，成功返回 `204`，之后 token 立即失效 |
@@ -117,7 +115,7 @@ App 先连接服务器取得证书，计算出指纹，用**大号字体显示�
 | POST | `/v1/directories` | 需要 | 在已有父目录下创建一个子目录：`{ path, name }` → `{ path }` |
 | POST | `/v1/workspaces` | 需要 | 登记已有目录：`{ path }` → `{ workspace: { workspaceId, title, path }, created }`；重复登记返回已有工作区 |
 | GET | `/v1/sessions` | 需要 | 会话列表：`{ sessions: [...] }`，每项的结构见 5.1。已归档的会话不出现（和 Desktop 一致） |
-| POST | `/v1/sessions` | 需要 | 新建会话 `{ workspaceId?, agent? }`，返回 `{ sessionId }`。`agent` 待实现，见下方「多个 agent」 |
+| POST | `/v1/sessions` | 需要 | 新建会话 `{ workspaceId?, agent? }`，返回 `{ sessionId }`。`agent` 见下方「多个 agent」 |
 | GET | `/v1/sessions/{id}/messages?before=<cursor>&limit=<n>` | 需要 | 历史消息分页，从最新的消息向前翻，返回 `{ messages, hasMore, cursor, turns }`，消息结构见 5.2，轮次见 5.4。见下方「历史分页」 |
 | GET | `/v1/sessions/{id}/usage` | 需要 | 用量与上下文：`{ context, total }`，见下方「用量」 |
 | GET | `/v1/sessions/{id}/plan` | 需要 | 计划：`{ goal, steps }`，见下方「计划」 |
@@ -125,18 +123,18 @@ App 先连接服务器取得证书，计算出指纹，用**大号字体显示�
 | GET | `/v1/sessions/{id}/images/{imageId}` | 需要 | 这个会话的消息里的一张图片，返回图片本身。见下方「图片」 |
 | POST | `/v1/sessions/{id}/fork` | 需要 | 从某一轮之前另开一个对话：`{ requestId, beforeTurn }` → `{ sessionId, workspaceAttached }`，见下方「另开对话」 |
 | POST | `/v1/sessions/{id}/cancel` | 需要 | 停止当前任务，不需要请求体，返回 `{ accepted: true }`。会话空闲时也返回成功 |
-| GET | `/v1/models` | 需要 | 可选的模型列表：`{ default: { provider, model } \| null, models: [{ provider, providerName, model, name, description?, images? }], imageInput? }`。`images`、`imageInput` 见下方「图片」。待实现：`?agent=<id>`，见下方「多个 agent」 |
+| GET | `/v1/models` | 需要 | 可选的模型列表：`{ default: { provider, model } \| null, models: [{ provider, providerName, model, name, description?, images? }], imageInput? }`。`images`、`imageInput` 见下方「图片」。`?agent=<id>` 见下方「多个 agent」 |
 | POST | `/v1/sessions/{id}/model` | 需要 | 切换模型 `{ provider, model }`（取值来自 `/v1/models`），返回 `{ model: { provider, model } }`。模型不可用时 `400` |
-| GET | `/v1/permission-presets` | 需要 | 权限模式列表：`{ default: string \| null, presets: [{ id, name }] }`，例如 `read-only`、`workspace-write`、`danger-full-access`。待实现：`?agent=<id>`，见下方「多个 agent」 |
+| GET | `/v1/permission-presets` | 需要 | 权限模式列表：`{ default: string \| null, presets: [{ id, name }] }`，例如 `read-only`、`workspace-write`、`danger-full-access`。`?agent=<id>` 见下方「多个 agent」 |
 | POST | `/v1/sessions/{id}/permission-preset` | 需要 | 切换权限模式 `{ preset }`（取值来自 `/v1/permission-presets`），返回 `{ permissionPreset }`。不在列表中的值 `400` |
-| GET | `/v1/thinking-levels?agent=<id>` | 需要 | 思考强度列表（待实现）：`{ default: string \| null, levels: [{ id, name }] }`，见下方「思考强度」 |
-| POST | `/v1/sessions/{id}/thinking-level` | 需要 | 切换思考强度 `{ level }`（待实现），返回 `{ thinkingLevel }`，见下方「思考强度」 |
+| GET | `/v1/thinking-levels?agent=<id>` | 需要 | 思考强度列表：`{ default: string \| null, levels: [{ id, name }] }`，见下方「思考强度」 |
+| POST | `/v1/sessions/{id}/thinking-level` | 需要 | 切换思考强度 `{ level }`，返回 `{ thinkingLevel }`，见下方「思考强度」 |
 | POST | `/v1/attention/{attentionId}/answer` | 需要 | 处理审批或回答提问，见 5.3，返回 `{ attentionId }` |
 | GET | `/v1/stream` | 需要 | WebSocket，所有实时数据都走这一条连接，见第 6 节 |
 
 设备的列表和撤销**只在本机配对页上提供**，不开放给局域网访问。
 
-**多个 agent**（待实现，ADR 0017，协议 v1 的兼容扩展）
+**多个 agent**（ADR 0017，协议 v1 的兼容扩展）
 
 一个电脑端可以接多个 agent（例如 host 同时接 Claude Code 和 Antigravity）。`/v1/info` 增加 `agents`：
 
@@ -184,7 +182,7 @@ App 先连接服务器取得证书，计算出指纹，用**大号字体显示�
 - `GET /v1/models?agent=<id>`、`GET /v1/permission-presets?agent=<id>`：这个 agent 的列表，各个 agent 的模型和权限模式互不相同。省略 `agent` 时返回默认 agent 的列表。不认识的 `id` 返回 `400 BAD_REQUEST`，agent 没有这项能力时返回 `501 NOT_SUPPORTED`。切换模型和权限模式时，取值必须来自**会话所属 agent** 的列表。
 - 某个 agent 暂时不可用（例如程序没装、启动失败）时，涉及它的请求返回 `503 AGENT_UNAVAILABLE`；其他 agent 不受影响，实时流也不断开。DSH 插件仍然使用 `DSH_UNAVAILABLE`、`DSH_ERROR`、`DSH_INCOMPATIBLE`，App 把它们和对应的 `AGENT_*` 同样处理。
 
-**思考强度**（待实现，协议 v1 的兼容扩展）
+**思考强度**（协议 v1 的兼容扩展）
 
 模型每次回复前思考多少（Claude Code 的 effort、Antigravity 的 Thinking Level）。只有 `thinkingLevels` 能力为 `true` 的 agent 提供，DSH 插件没有。
 
@@ -317,11 +315,11 @@ host 通过各 agent 的适配器实现以上接口，只转换协议列出的�
 
 `lastTurn` 是最近一轮**已经结束**的结果（字段含义同 5.4），`lastReply` 是那一轮模型最后一段回复的开头（最多 120 个字符）：插件先去掉 Markdown 标记（标题、引用、列表、任务框、代码围栏、分隔线、表格竖线，以及粗体、斜体、删除线、行内代码、链接和图片的符号，文字保留），再把换行和连续空白合成一个空格，App 直接显示。插件要读会话日志的末尾才拿得到这两项：任务结束时读一次并缓存；插件启动后只补算最近更新的 20 个会话，其余会话在下一次任务结束之前为 `null`。拿不到时为 `null`，旧插件没有这两个字段。
 
-`thinkingLevel`（待实现）：当前的思考强度，见第 4 节「思考强度」。
+`thinkingLevel`：当前的思考强度，见第 4 节「思考强度」。
 
-`agent`（待实现）：会话属于哪个 agent，取值是 `/v1/info` 的 `agents` 中的 `id`（第 4 节「多个 agent」）。旧电脑端没有这个字段，App 当它属于唯一的 agent。
+`agent`：会话属于哪个 agent，取值是 `/v1/info` 的 `agents` 中的 `id`（第 4 节「多个 agent」）。旧电脑端没有这个字段，App 当它属于唯一的 agent。
 
-`readOnly`（待实现）：只在会话只能看、不能操作时才有，`{ reason }`。`reason` 是给人看的一句中文说明，最多 200 个字符。例如 Claude Code 的会话正在电脑的终端里使用时，手机再写进去会悄悄丢掉一支历史（[调研](research/claude-code-acp.md) 4.2）。只读会话照常可以读历史、订阅实时消息；发消息、停止、另开对话、切换模型、权限模式和思考强度返回 `409 SESSION_READ_ONLY`。App 隐藏这些入口，显示 `reason`。不再只读时，电脑端推送一条没有 `readOnly` 的 `session.updated`。
+`readOnly`：只在会话只能看、不能操作时才有（App 已支持；host 目前只列自己建的会话，还不会产生只读会话），`{ reason }`。`reason` 是给人看的一句中文说明，最多 200 个字符。例如 Claude Code 的会话正在电脑的终端里使用时，手机再写进去会悄悄丢掉一支历史（[调研](research/claude-code-acp.md) 4.2）。只读会话照常可以读历史、订阅实时消息；发消息、停止、另开对话、切换模型、权限模式和思考强度返回 `409 SESSION_READ_ONLY`。App 隐藏这些入口，显示 `reason`。不再只读时，电脑端推送一条没有 `readOnly` 的 `session.updated`。
 
 `status` 为 `waiting` 表示有未处理的审批或提问（`attention` 不为空）。会话列表按「waiting → running → idle」排序，同一状态内按 `updatedAt` 倒序。
 
@@ -386,7 +384,7 @@ host 通过各 agent 的适配器实现以上接口，只转换协议列出的�
 ```
 
 - 审批的 `reason` 优先使用中文。DSH 的审批请求里看不到要执行的命令，插件会从会话日志中找到对应的工具调用，补上 `summary` 和 `input`（截断规则同 5.2）；找不到时这两个字段不出现，App 只显示 `toolName` 和 `reason`。
-- `choices`（待实现）：这个审批可以怎么回答。`allow` 只允许这一次；`reject` 拒绝；`allow-always` 允许，并且让 agent 以后遇到同类操作不再询问（写进 agent 自己的允许规则，例如 Claude Code 的「always allow」，「同类」的范围由 agent 决定）。列表一定包含 `allow` 和 `reject`。没有 `choices` 时就是这两项（DSH 插件、旧电脑端）。App 不认识的值不显示。
+- `choices`：这个审批可以怎么回答。`allow` 只允许这一次；`reject` 拒绝；`allow-always` 允许，并且让 agent 以后遇到同类操作不再询问（写进 agent 自己的允许规则，例如 Claude Code 的「always allow」，「同类」的范围由 agent 决定）。列表一定包含 `allow` 和 `reject`。没有 `choices` 时就是这两项（DSH 插件、旧电脑端）。App 不认识的值不显示。
 - `sessionId` 对子代理（subagent）发起的事项可能是子代理的 id，不在会话列表中。v1 的 App 照样显示和处理即可。
 
 回答（`POST /v1/attention/{attentionId}/answer`）：
@@ -501,14 +499,14 @@ DSH 重启（端口会变）时插件也会重启，连接会断开；DSH 启动
 | `PAIRING_DEVICE_LIMIT` | 409 | 已配对设备达到上限（20 台） |
 | `PAIRING_LAN_ONLY` | 403 | 经中继调用了配对接口；配对只在局域网提供（1.1） |
 | `ATTENTION_RESOLVED` | 409 | 这项审批或提问已经在别处处理掉了 |
-| `SESSION_READ_ONLY` | 409 | 会话只读，不能操作（5.1，待实现） |
+| `SESSION_READ_ONLY` | 409 | 会话只读，不能操作（5.1） |
 | `DSH_UNAVAILABLE` | 503 | DSH 还没启动完成，或插件暂时连不上 DSH |
 | `DSH_ERROR` | 502 | DSH 拒绝了这个操作，或返回了插件无法处理的结果（`message` 中只带 DSH 的错误码，不带原始错误信息） |
 | `DSH_INCOMPATIBLE` | 503 | DSH 版本不兼容 |
-| `AGENT_UNAVAILABLE` | 503 | host：这个 agent 暂时不可用，例如程序没装或启动失败（待实现） |
-| `AGENT_ERROR` | 502 | host：agent 拒绝了这个操作，或返回了无法处理的结果（`message` 中不带 agent 的原始错误信息，待实现） |
-| `AGENT_INCOMPATIBLE` | 503 | host：agent 的版本不兼容（待实现） |
-| `NOT_SUPPORTED` | 501 | 这个 agent 没有这项功能（第 4 节「多个 agent」，待实现） |
+| `AGENT_UNAVAILABLE` | 503 | host：这个 agent 暂时不可用，例如程序没装、启动失败、同时运行的任务太多 |
+| `AGENT_ERROR` | 502 | host：agent 拒绝了这个操作，或返回了无法处理的结果（`message` 中不带 agent 的原始错误信息） |
+| `AGENT_INCOMPATIBLE` | 503 | host：agent 的版本不兼容（预留：host 目前只在 `/v1/info` 的 `compatible` 标出，不拒绝请求） |
+| `NOT_SUPPORTED` | 501 | 这个 agent 没有这项功能（第 4 节「多个 agent」） |
 | `NOT_FOUND` | 404 | 接口不存在（也用于会话或待处理事项不存在） |
 | `METHOD_NOT_ALLOWED` | 405 | 不支持该请求方法，`Allow` 响应头列出支持的方法 |
 | `BAD_REQUEST` | 400 | 请求格式错误，包括缺少字段、字段格式不对、不是合法的 JSON |

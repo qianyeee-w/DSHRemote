@@ -59,7 +59,7 @@ android/app/src/main/java/io/github/qianyeeew/kite/
 ├── data/
 │   ├── net/        # 唯一的证书校验点（T3 已完成）：Fingerprint、PinnedTls（两道检查）、ClientFactory、PairingProbe
 │   ├── host/       # （T4 已完成）Host、HostAddress（带类型：局域网／中继，A3）、DeviceToken、PairUri（二维码解析）、SecretBox（Keystore AES-GCM）、HostRepository
-│   ├── api/        # （T5 已完成）PluginApi：protocol.md 的 REST 接口、数据结构、错误码（外观层，不是 DSH 的协议）；Usage.kt（B4，用量和缓存命中的口径）
+│   ├── api/        # （T5 已完成）PluginApi：protocol.md 的 REST 接口、数据结构、错误码（外观层，不是 DSH 的协议）；Usage.kt（B4，用量和缓存命中的口径）；多个 agent：`effectiveAgents`、`AgentCapabilities`（ADR 0017，App 只显示 agent 有的功能）
 │   ├── attention/  # （T10 已完成）AnswerForm：回答提问前的本地校验（和插件的规则一致）
 │   ├── image/      # （C2）ImagePreparer：选的图片压缩成 JPEG/PNG（长边 2048）；ImageStore：缩略图内存缓存和原图磁盘缓存；ImageSupport：能不能加图片
 │   ├── chat/       # （T9 已完成）ChatTimeline（历史分页和推送的合并规则）、Outbox（发出但还没出现在日志里的消息，B3 起区分失败和不确定）、Drafts（B3，每个会话的草稿）

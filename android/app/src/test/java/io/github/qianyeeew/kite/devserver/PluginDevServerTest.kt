@@ -1,6 +1,7 @@
 package io.github.qianyeeew.kite.devserver
 
 import io.github.qianyeeew.kite.data.api.ApiException
+import io.github.qianyeeew.kite.data.api.ApprovalDecision
 import io.github.qianyeeew.kite.data.api.AttentionAnswer
 import io.github.qianyeeew.kite.data.api.ErrorCode
 import io.github.qianyeeew.kite.data.api.MessageRole
@@ -79,8 +80,8 @@ class PluginDevServerTest {
         runBlocking<Unit> {
             val info = PluginApi(client, address, token = null).info()
             assertEquals(1, info.protocol)
-            assertEquals(true, info.dsh.compatible)
-            assertNotNull(info.dsh.version)
+            assertEquals(true, info.dsh?.compatible)
+            assertNotNull(info.dsh?.version)
         }
 
     @Test
@@ -169,7 +170,7 @@ class PluginDevServerTest {
     @Test
     fun unknownAttentionIsNotFound() =
         runBlocking<Unit> {
-            val error = expect<ApiException.Http> { api.answer("no-such-attention", AttentionAnswer.Decision(allow = false)) }
+            val error = expect<ApiException.Http> { api.answer("no-such-attention", AttentionAnswer.Decision(ApprovalDecision.REJECT)) }
             assertEquals(404, error.status)
         }
 

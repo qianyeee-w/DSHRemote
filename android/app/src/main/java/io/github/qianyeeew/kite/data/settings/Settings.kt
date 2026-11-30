@@ -53,6 +53,16 @@ class SettingsRepository internal constructor(
         store.edit { it[projectKey(hostId)] = workspaceId }
     }
 
+    /** 新任务上一次用的 agent（每台电脑各自记，用户的决定）：agent 的 id，null 是还没选过。 */
+    fun lastAgent(hostId: String): Flow<String?> = store.data.map { it[agentKey(hostId)] }
+
+    suspend fun setLastAgent(
+        hostId: String,
+        agent: String,
+    ) {
+        store.edit { it[agentKey(hostId)] = agent }
+    }
+
     suspend fun setLastHost(hostId: String) {
         store.edit { it[LAST_HOST] = hostId }
     }
@@ -78,6 +88,8 @@ class SettingsRepository internal constructor(
         private val GROUPING = stringPreferencesKey("home_grouping")
 
         private fun projectKey(hostId: String) = stringPreferencesKey("new_task_project:$hostId")
+
+        private fun agentKey(hostId: String) = stringPreferencesKey("new_task_agent:$hostId")
 
         /** 每个进程只调用一次（DataStore 的要求）。 */
         fun create(context: Context): SettingsRepository =

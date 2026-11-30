@@ -320,6 +320,10 @@ test('重启 host：会话和历史都还在，手机不用重新配对', async 
   await waitTurn(sessionId, 1)
   await env.host.close()
   env.host = await start()
+  // agent 按需启动：重启后还没启动，能力表用上次记下的（能收图片）
+  const info = await call('/v1/info', { token: null })
+  assert.equal(info.json.agents[0].capabilities.images, true)
+  assert.equal((await call('/v1/models?agent=claude')).json.imageInput, true)
   const list = await call('/v1/sessions')
   assert.equal(list.status, 200)
   assert.ok(list.json.sessions.some((/** @type {any} */ s) => s.sessionId === sessionId && s.agent === 'agy'))

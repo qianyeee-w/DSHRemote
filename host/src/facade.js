@@ -39,6 +39,7 @@ const notSupported = () => new FacadeError(501, 'NOT_SUPPORTED', '这个 agent �
  * @property {unknown} [configOptions]
  * @property {{ model: string | null, mode: string | null, thought: string | null }} [defaults] 新会话的默认值（session/new 的结果）
  * @property {boolean} [sawPlan]
+ * @property {boolean} [images] 上次启动时 agent 声明能收图片（agent 按需启动，还没启动时用它）
  */
 
 /** @typedef {{ workspaceId: string, title: string, path: string }} Workspace */
@@ -260,7 +261,7 @@ export class HostFacade {
       models: lists ? lists.model !== undefined : true,
       permissionPresets: lists ? lists.mode !== undefined : true,
       thinkingLevels: lists ? lists.thought !== undefined : true,
-      images: agent.status().features.images,
+      images: agent.status().state === 'ready' ? agent.status().features.images : cache.images === true,
     }
   }
 
@@ -277,6 +278,7 @@ export class HostFacade {
     if (configOptions === undefined) return
     const entry = /** @type {AgentEntry} */ (this.#agents.get(agentId))
     entry.cache.configOptions = configOptions
+    entry.cache.images = entry.agent.status().features.images
     this.#saveSoon(AGENTS_FILE)
   }
 
@@ -510,7 +512,7 @@ export class HostFacade {
     return {
       default: fallback === null ? null : { provider: id, model: fallback },
       models: (list?.choices ?? []).map((c) => ({ provider: id, providerName: entry.agent.config.name, model: c.value, name: c.name, ...(c.description ? { description: c.description } : {}) })),
-      imageInput: entry.agent.status().features.images,
+      imageInput: this.#capabilities(id).images,
     }
   }
 

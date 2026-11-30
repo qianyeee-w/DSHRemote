@@ -1,0 +1,119 @@
+# 线 B：独立常驻程序 host（ADR 0017）
+
+> 状态：方案，待用户确认（2026-11-30）。依据：[ADR 0017](../decisions/0017-standalone-host-multi-agent.md)、[Claude Code 的 ACP 实测](../research/claude-code-acp.md)、[Antigravity 的 ACP 实测](../research/antigravity-acp.md)、`protocol.md` 第 4 节「多个 agent」。
+
+## 1. 目标和分步
+
+手机能像操作 DSH 一样操作电脑上的 Claude Code 和 Antigravity：新建任务、看流式输出、处理审批和提问、停止、切换模型和权限模式、收通知。经局域网和中继都能用。
+
+| 步骤 | 内容 | 验证 |
+|---|---|---|
+| **B1** | `host/` 程序 + 通用 ACP 适配器 + 外观层（core 的 `Backend`、`StreamHub`）；core 和 `protocol.md` 里「多个 agent」的电脑端部分 | 用假 ACP agent 的自动化测试；在开发机上用真实的 `claude-agent-acp` 和 `agy acp` 各跑一遍冒烟脚本 |
+| B2 | 开机自启（systemd 用户服务、Windows 计划任务）、安装说明、兼容性检测（锁定 agent 版本）、Windows 上实测 | 用户在 Windows 上装好，手机配对 |
+| B3 | App：按 `agents` 和 `capabilities` 显示功能、新建任务时选 agent、`choices`（以后都允许）、`readOnly`、`AGENT_*` 错误；DSH 插件补上 `agents` 和会话的 `agent` | App 测试 + 真机走一遍 |
+
+B1 做完时现有的 App 就能连 host 用（旧 App 只认识一个 agent，用默认 agent；能力表不认识，B1 让 host 对旧 App 不提供的功能返回 `501`，App 当成普通错误）。B3 之后才有完整体验。
+
+这份方案只细化 B1，B2、B3 开始前各自再给方案。
+
+## 2. 代码结构
+
+```
+host/                       # 新的 npm workspace，名字 @kite/host，和 plugin/ 平级
+├── index.js                # 入口：读配置、组装 core 和适配器、管理生命周期（对照 plugin/index.js）
+├── src/
+│   ├── config.js           # host 的配置文件：端口、agent 列表（见第 3 节）
+│   ├── paths.js            # 数据目录：Linux $XDG_DATA_HOME/kite-host（默认 ~/.local/share/kite-host），Windows %LOCALAPPDATA%\kite-host
+│   ├── facade.js           # 实现 core 的 Backend：按会话找到所属 agent，转给对应适配器；工作区、能力、501
+│   ├── hub.js              # 实现 core 的 StreamHub：hello 快照、会话摘要、attention、消息推送、session.idle（8 秒）
+│   ├── workspaces.js       # host 自己维护的工作区列表（workspaces.json），供新建任务选目录
+│   ├── transcript.js       # 每个会话的消息和轮次记录（追加写 JSONL），历史分页从这里读
+│   └── acp/
+│       ├── rpc.js          # JSON-RPC 2.0 over stdio：请求、通知、对方发来的请求，超时和进程退出处理
+│       ├── process.js      # 启动 agent 进程（不经过 shell）、initialize、崩溃后的状态、空闲回收
+│       ├── adapter.js      # 通用 ACP 适配器：一个 agent 一个实例，管理它的会话
+│       ├── session.js      # 单个会话的状态机：轮次、排队、草稿、工具调用、attention
+│       ├── mapping.js      # ACP → Kite 的纯函数：消息、工具、审批、提问表单、配置项、用量、计划
+│       └── capabilities.js # 从 initialize 的结果和配置算出 /v1/info 的 capabilities
+└── test/
+    ├── fake-agent/         # 假 ACP agent（Node 脚本），按脚本回放各种场景，包括两种插话行为和崩溃
+    ├── unit/
+    └── smoke/              # 真实 agent 的冒烟脚本（花额度，手动跑，不进 CI）
+```
+
+core 的改动（不出现任何具体 agent）：
+
+- `backend.js`：`Backend` 加可选参数——`models(actor, agent?)`、`permissionPresets(actor, agent?)`、`createSession` 的 `agent`；`BackendDescriptor.info()` 可以返回 `agents`。
+- `routes.js`：`/v1/models`、`/v1/permission-presets` 读 `?agent=`（格式不对 `400`）；其他照旧，`NOT_SUPPORTED`、`SESSION_READ_ONLY`、`AGENT_*` 都是适配层抛 `FacadeError`，路由不用改。
+- `BackendUnavailableError` 现在会让实时流断开（`1013`）；host 里单个 agent 不可用不能断开，所以 host 的 `StreamHub` 不抛它，改为对那个 agent 的请求返回 `503 AGENT_UNAVAILABLE`。
+- `storage.js`、`pairing/devices.js` 里的「重启 DSH」改由调用方提供（core AGENTS.md 里记的已知例外）。
+- DSH 插件行为不变，`check`、`contract`、`e2e` 照常要过。
+
+## 3. 配置
+
+`<数据目录>/config.json`，第一次启动时生成默认内容，用户手动改（配对页上不提供编辑，避免网页能改要启动的命令）：
+
+```json
+{
+  "lanPort": 3192, "lanBind": "0.0.0.0", "adminPort": 3193, "openAdminOnFirstRun": true,
+  "maxActiveSessions": 4, "idleMinutes": 15,
+  "agents": [
+    { "id": "claude-code", "name": "Claude Code", "command": "<node 的路径>", "args": ["<claude-agent-acp 的 dist/index.js>"],
+      "env": { "CLAUDE_CODE_THINKING_DISPLAY": "summarized", "CLAUDE_CODE_EXECUTABLE": "<claude 的路径>" } },
+    { "id": "antigravity", "name": "Antigravity", "command": "agy", "args": ["acp"],
+      "planTool": { "name": "update_steps", "stepsField": "steps" } }
+  ]
+}
+```
+
+- 端口用 3192、3193，和 DSH 插件（3190、3191）错开，两者可以装在同一台电脑上。
+- `command` 直接启动，不经过 shell（Windows 上 npm 的 `.cmd` 包装不能直接 spawn，所以 Claude Code 的适配器写 `node` + 脚本路径）。
+- 配置非法、未知的键直接报错退出，不静默回退（和插件一样）。某个 agent 启动失败不影响其他 agent，它的请求返回 `503 AGENT_UNAVAILABLE`，配对页上显示原因。
+- host 不读、不存任何 agent 的凭据。`env` 是用户自己写的，host 只传给子进程，不打日志。
+
+## 4. 适配器的关键设计
+
+**进程**：B1 先实测「一个 agent 进程同时托管多个会话」（两份调研都没测）。能用就一个 agent 一个进程，空闲会话用 `session/close` 释放；不能用就一个会话一个进程。两种情况都有 `maxActiveSessions`（同时运行的会话上限，超出时新任务返回 `503`，说明原因）和空闲回收。进程崩溃时：正在运行的轮次记为 `interrupted`，未处理的 attention 收起（`by: other`），下次操作这个会话时用 `session/resume` 重新打开。
+
+**会话列表**：只列 host 自己建的会话（`sessions.json` 记下会话 id、agent、cwd、工作区、标题）。终端里的 `claude`、`agy` 会话不列，也就不会两个进程同时写一个会话（两份调研 4.2）。
+
+**历史消息**：ACP 没有「读历史」接口，只有 `session/load` 回放（要几秒，还要起进程）。所以 host 把收到的内容**按 Kite 的消息结构（protocol 5.2）自己记下来**：每个会话一个 JSONL，`/v1/sessions/{id}/messages` 从这里分页。用户发的图片按内容的 SHA-256 存在数据目录里，供读图片接口用。
+
+**轮次和排队**：
+- 一次 `session/prompt` 是一轮；轮次进行中再发消息，**host 自己排队**，等这一轮结束后再发给 agent。这样两种 agent 行为一致（Antigravity 遇到第二条会让第一条请求提前返回，调研第 2 节）。
+- 能力表里 `steer: false`。Claude Code 支持真正的插话，以后再按能力打开。
+- `stopReason` → 轮次结果：`end_turn`、`max_tokens`、`max_turn_requests` → `completed`；`cancelled` → `stopped`（用户点的停止 `stoppedBy: user`）；`refusal` 和 JSON-RPC 错误 → `failed`（`error` 只写通用说明，不带 agent 原始信息）；进程退出 → `interrupted`。
+- 轮次用量取 `prompt` 返回的 `usage`；会话累计用量 host 自己加；上下文占用取 `usage_update`。
+
+**流式输出**：`agent_message_chunk`、`agent_thought_chunk` 拼成草稿（`draft:` 开头，约 0.1 秒推一次）；遇到工具调用或轮次结束时把草稿写成正式消息并带 `replaces`。工具调用：`title` → `summary`，`kind` 映射工具名（`execute` → `bash` 等），`rawInput` → `input`，`content` 里的文字 → `output`，截断规则和 DSH 插件相同（命令输出保留开头和末尾，复用插件的截断代码，挪进 core）。
+
+**审批**：`session/request_permission` → attention `approval`。`choices` 按选项的 `kind`：有 `allow_once` 就有 `allow`，有 `allow_always` 就有 `allow-always`，有 `reject_once` 就有 `reject`（`reject_always` 不暴露）。回答时按选中的 `kind` 找回 `optionId`。停止时还没回答的审批回 `cancelled`，推 `attention.resolved`（`other`）。
+
+**提问**：`elicitation/create`（`mode: form`）→ attention `question`。按 JSON Schema 解析，不按字段名：有 `oneOf` 的是单选，`type: array` 且 `items.anyOf` 的是多选，没有选项的字符串字段如果描述里指向某一题，作为那题的 `custom`。解析不了的表单（其他类型的字段、嵌套）回 `decline`，并在会话里显示一条说明，不让 agent 一直卡着。客户端能力声明里要带 `elicitation: { form: {} }`，否则 Claude Code 会禁用提问工具。
+
+**模型和权限模式**：都从 `configOptions` 读（`category` 为 `model`、`mode`）。模型的 `provider` 固定为 agent 的 id。权限模式：**新建和打开会话后立即设成 `default`**，不继承用户本机设置（两份调研 4.1）；`bypassPermissions` 这类「全部放行」的模式在 `security.md` 写明边界之前不出现在列表里。思考强度（`thought_level`、`effort`）B1 不暴露，用 agent 的默认值，以后另加协议字段。
+
+**计划**：收到 ACP 的 `plan` 推送就用它；配置了 `planTool` 时，把那个工具调用的参数转成计划（Antigravity 的 `update_steps`），这个工具调用不在聊天里显示。`goal` 为 `null`。
+
+**能力表**：`workspaces`、`directories` 为 `true`（host 自己的工作区列表）；`fork` B1 为 `false`（ACP 的 `session/fork` 只能整个会话分支，不能「从某一轮之前」）；`plan` 看有没有 `planTool` 或 agent 是否推过 `plan`；`usage`、`models`、`permissionPresets` 为 `true`；`images` 取 `promptCapabilities.image`；`steer` 为 `false`。
+
+## 5. 安全
+
+- 安全红线全部照旧，第 8 条扩展到 ACP：App 能触发的 ACP 调用只有上面列出的这些，不转发任何 ACP 原生消息，agent 原始的错误信息不进响应。
+- agent 发来的 `fs/*`、`terminal/*` 请求一律拒绝（能力声明里也不声明），文件和命令都由 agent 自己做、受它自己的权限模式约束。
+- 子进程的环境变量：继承 host 的环境 + 配置里的 `env`，不额外注入任何东西；不改写请求来源（Claude Code 调研第 7 节）。
+- 工作区和目录浏览沿用 core 的 `directories.js`（ADR 0013 的限制）。
+- `security.md` 加一节「host」：上面这些，以及 host 用运行它的系统账户的权限启动 agent。
+
+## 6. 测试
+
+- **单元测试**：`mapping.js` 的每个转换（含反向用例：表单里有不认识的字段 → `decline`；审批选项里没有 `allow_always` → 不出现 `allow-always`，App 送来 `allow-always` → `400`；`bypassPermissions` 不出现在列表里；agent 原始错误信息不出现在响应里）。
+- **假 agent 的集成测试**：用 core 的测试客户端（按指纹固定证书）连 host，走完新建会话 → 流式输出 → 审批（允许、拒绝、停止时自动取消）→ 提问 → 排队发消息 → 停止 → 切换模型和权限模式 → 历史分页 → 进程崩溃后恢复 → 超过 `maxActiveSessions`。假 agent 分别模拟 Claude Code 和 Antigravity 的插话行为。
+- **冒烟脚本**（`npm run smoke -- claude-code`）：开发机上用真实 agent 跑一遍主要流程，只在动手实现和升级 agent 版本时手动跑。
+- CI：`host` 的 lint、typecheck、单元和集成测试加进现有的 Node 工作流（Linux、Windows）。
+
+## 7. 需要你决定的
+
+1. **终端里的会话**：B1 只列 host 自己建的会话（推荐，安全、简单）；还是也列出终端里的会话、只读显示？
+2. **Claude Code 的 ACP 适配器**：写进 `host/package.json` 当依赖、锁定版本（推荐，版本可控，兼容性检测好做）；还是像 ADR 写的那样由你自己装、在配置里填路径？
+3. **思考强度**：B1 不暴露（推荐，要先改协议）；还是 B1 就加进协议？

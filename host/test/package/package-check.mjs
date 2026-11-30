@@ -20,6 +20,7 @@ if (!pkg || !existsSync(pkg)) {
 const prefix = mkdtempSync(join(tmpdir(), 'kite-host-prefix-'))
 const home = mkdtempSync(join(tmpdir(), 'kite-host-home-'))
 const windows = process.platform === 'win32'
+/** @type {import('node:child_process').ChildProcess | undefined} */
 let child
 try {
   const npmCli = process.env.npm_execpath

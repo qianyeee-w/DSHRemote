@@ -129,6 +129,8 @@ App 先连接服务器取得证书，计算出指纹，用**大号字体显示�
 | POST | `/v1/sessions/{id}/model` | 需要 | 切换模型 `{ provider, model }`（取值来自 `/v1/models`），返回 `{ model: { provider, model } }`。模型不可用时 `400` |
 | GET | `/v1/permission-presets` | 需要 | 权限模式列表：`{ default: string \| null, presets: [{ id, name }] }`，例如 `read-only`、`workspace-write`、`danger-full-access`。待实现：`?agent=<id>`，见下方「多个 agent」 |
 | POST | `/v1/sessions/{id}/permission-preset` | 需要 | 切换权限模式 `{ preset }`（取值来自 `/v1/permission-presets`），返回 `{ permissionPreset }`。不在列表中的值 `400` |
+| GET | `/v1/thinking-levels?agent=<id>` | 需要 | 思考强度列表（待实现）：`{ default: string \| null, levels: [{ id, name }] }`，见下方「思考强度」 |
+| POST | `/v1/sessions/{id}/thinking-level` | 需要 | 切换思考强度 `{ level }`（待实现），返回 `{ thinkingLevel }`，见下方「思考强度」 |
 | POST | `/v1/attention/{attentionId}/answer` | 需要 | 处理审批或回答提问，见 5.3，返回 `{ attentionId }` |
 | GET | `/v1/stream` | 需要 | WebSocket，所有实时数据都走这一条连接，见第 6 节 |
 
@@ -144,7 +146,7 @@ App 先连接服务器取得证书，计算出指纹，用**大号字体显示�
   "agents": [
     { "id": "claude-code", "name": "Claude Code", "version": "2.1.332", "compatible": true,
       "capabilities": { "workspaces": true, "directories": true, "fork": true, "plan": false, "usage": true,
-                        "steer": true, "models": true, "permissionPresets": true, "images": true } }
+                        "steer": true, "models": true, "permissionPresets": true, "thinkingLevels": true, "images": true } }
   ]
 }
 ```
@@ -166,13 +168,14 @@ App 先连接服务器取得证书，计算出指纹，用**大号字体显示�
 | `steer` | 发消息时的 `mode: "steer"` |
 | `models` | `GET /v1/models`、`POST /v1/sessions/{id}/model` |
 | `permissionPresets` | `GET /v1/permission-presets`、`POST /v1/sessions/{id}/permission-preset` |
+| `thinkingLevels` | `GET /v1/thinking-levels`、`POST /v1/sessions/{id}/thinking-level`、会话摘要的 `thinkingLevel` |
 | `images` | 发消息时的 `images`（相当于这个 agent 的 `imageInput`）。当前模型能不能看图仍看 `/v1/models` 每一项的 `images` |
 
 - 每一项为 `true` 或 `false`。缺少的项按 `false` 处理，App 不认识的项忽略。以后新增功能就是多一项能力。
 - 不在表里的接口**每个 agent 都必须提供**：会话列表、新建会话、历史消息、发消息（`queue`）、读图片、停止、处理审批和提问、实时流。
 - 本来就可以缺少的字段（`lastReply`、轮次的 `usage`、模型的 `images` 等）不进能力表，仍然是「拿不到就省略」。
 - 调用了 agent 没有的功能时返回 `501 NOT_SUPPORTED`。
-- **旧电脑端**（没有 `agents` 字段）：App 当它只有一个 agent `{ id: "dsh", name: "DeepSeek Harness" }`，`version`、`compatible` 取 `dsh` 字段，能力全部为 `true`，只有 `images` 仍按 `/v1/models` 的 `imageInput` 判断。
+- **旧电脑端**（没有 `agents` 字段）：App 当它只有一个 agent `{ id: "dsh", name: "DeepSeek Harness" }`，`version`、`compatible` 取 `dsh` 字段，能力全部为 `true`，只有 `images` 仍按 `/v1/models` 的 `imageInput` 判断，`thinkingLevels` 为 `false`（旧电脑端没有这两个接口）。
 
 会话和 agent：
 
@@ -180,6 +183,15 @@ App 先连接服务器取得证书，计算出指纹，用**大号字体显示�
 - `POST /v1/sessions` 的 `agent`：用哪个 agent 新建会话，取值是 `agents` 中的 `id`。省略时用默认 agent，所以只认识一个 agent 的旧 App 照常可用。不认识的 `id` 返回 `400 BAD_REQUEST`。
 - `GET /v1/models?agent=<id>`、`GET /v1/permission-presets?agent=<id>`：这个 agent 的列表，各个 agent 的模型和权限模式互不相同。省略 `agent` 时返回默认 agent 的列表。不认识的 `id` 返回 `400 BAD_REQUEST`，agent 没有这项能力时返回 `501 NOT_SUPPORTED`。切换模型和权限模式时，取值必须来自**会话所属 agent** 的列表。
 - 某个 agent 暂时不可用（例如程序没装、启动失败）时，涉及它的请求返回 `503 AGENT_UNAVAILABLE`；其他 agent 不受影响，实时流也不断开。DSH 插件仍然使用 `DSH_UNAVAILABLE`、`DSH_ERROR`、`DSH_INCOMPATIBLE`，App 把它们和对应的 `AGENT_*` 同样处理。
+
+**思考强度**（待实现，协议 v1 的兼容扩展）
+
+模型每次回复前思考多少（Claude Code 的 effort、Antigravity 的 Thinking Level）。只有 `thinkingLevels` 能力为 `true` 的 agent 提供，DSH 插件没有。
+
+- `GET /v1/thinking-levels?agent=<id>`：`{ default, levels: [{ id, name }] }`。`id` 是不透明的字符串，App 原样传回；`name` 只用于显示，按思考由少到多排列。`default` 是新会话的默认值，不知道时为 `null`。`agent` 的规则同 `/v1/models`。
+- 会话摘要的 `thinkingLevel`：这个会话当前的思考强度（`id`），读不到时为 `null`；agent 没有这项能力时没有这个字段。
+- `POST /v1/sessions/{id}/thinking-level { level }`：取值必须来自会话所属 agent 的列表，否则 `400`；返回 `{ thinkingLevel }`，并推送 `session.updated`。
+- 列表可能随模型变化（例如某个模型不支持最高一档）。切换模型后 App 重新读取列表；会话当前的值不在新列表里时，以会话摘要的 `thinkingLevel` 为准。
 
 **连接地址**（ADR 0016）
 
@@ -305,9 +317,11 @@ host 通过各 agent 的适配器实现以上接口，只转换协议列出的�
 
 `lastTurn` 是最近一轮**已经结束**的结果（字段含义同 5.4），`lastReply` 是那一轮模型最后一段回复的开头（最多 120 个字符）：插件先去掉 Markdown 标记（标题、引用、列表、任务框、代码围栏、分隔线、表格竖线，以及粗体、斜体、删除线、行内代码、链接和图片的符号，文字保留），再把换行和连续空白合成一个空格，App 直接显示。插件要读会话日志的末尾才拿得到这两项：任务结束时读一次并缓存；插件启动后只补算最近更新的 20 个会话，其余会话在下一次任务结束之前为 `null`。拿不到时为 `null`，旧插件没有这两个字段。
 
+`thinkingLevel`（待实现）：当前的思考强度，见第 4 节「思考强度」。
+
 `agent`（待实现）：会话属于哪个 agent，取值是 `/v1/info` 的 `agents` 中的 `id`（第 4 节「多个 agent」）。旧电脑端没有这个字段，App 当它属于唯一的 agent。
 
-`readOnly`（待实现）：只在会话只能看、不能操作时才有，`{ reason }`。`reason` 是给人看的一句中文说明，最多 200 个字符。例如 Claude Code 的会话正在电脑的终端里使用时，手机再写进去会悄悄丢掉一支历史（[调研](research/claude-code-acp.md) 4.2）。只读会话照常可以读历史、订阅实时消息；发消息、停止、另开对话、切换模型和权限模式返回 `409 SESSION_READ_ONLY`。App 隐藏这些入口，显示 `reason`。不再只读时，电脑端推送一条没有 `readOnly` 的 `session.updated`。
+`readOnly`（待实现）：只在会话只能看、不能操作时才有，`{ reason }`。`reason` 是给人看的一句中文说明，最多 200 个字符。例如 Claude Code 的会话正在电脑的终端里使用时，手机再写进去会悄悄丢掉一支历史（[调研](research/claude-code-acp.md) 4.2）。只读会话照常可以读历史、订阅实时消息；发消息、停止、另开对话、切换模型、权限模式和思考强度返回 `409 SESSION_READ_ONLY`。App 隐藏这些入口，显示 `reason`。不再只读时，电脑端推送一条没有 `readOnly` 的 `session.updated`。
 
 `status` 为 `waiting` 表示有未处理的审批或提问（`attention` 不为空）。会话列表按「waiting → running → idle」排序，同一状态内按 `updatedAt` 倒序。
 

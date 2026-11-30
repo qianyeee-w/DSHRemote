@@ -1,6 +1,6 @@
 # 线 B：独立常驻程序 host（ADR 0017）
 
-> 状态：方案，待用户确认（2026-11-30）。依据：[ADR 0017](../decisions/0017-standalone-host-multi-agent.md)、[Claude Code 的 ACP 实测](../research/claude-code-acp.md)、[Antigravity 的 ACP 实测](../research/antigravity-acp.md)、`protocol.md` 第 4 节「多个 agent」。
+> 状态：用户已确认（2026-11-30），B1 进行中。依据：[ADR 0017](../decisions/0017-standalone-host-multi-agent.md)、[Claude Code 的 ACP 实测](../research/claude-code-acp.md)、[Antigravity 的 ACP 实测](../research/antigravity-acp.md)、`protocol.md` 第 4 节「多个 agent」。
 
 ## 1. 目标和分步
 
@@ -44,7 +44,7 @@ host/                       # 新的 npm workspace，名字 @kite/host，和 plu
 core 的改动（不出现任何具体 agent）：
 
 - `backend.js`：`Backend` 加可选参数——`models(actor, agent?)`、`permissionPresets(actor, agent?)`、`createSession` 的 `agent`；`BackendDescriptor.info()` 可以返回 `agents`。
-- `routes.js`：`/v1/models`、`/v1/permission-presets` 读 `?agent=`（格式不对 `400`）；其他照旧，`NOT_SUPPORTED`、`SESSION_READ_ONLY`、`AGENT_*` 都是适配层抛 `FacadeError`，路由不用改。
+- `routes.js`：`/v1/models`、`/v1/permission-presets` 读 `?agent=`（格式不对 `400`）；新增 `/v1/thinking-levels`、`/v1/sessions/{id}/thinking-level`（`Backend` 加两个方法，DSH 插件返回 `501 NOT_SUPPORTED`）；其他照旧，`NOT_SUPPORTED`、`SESSION_READ_ONLY`、`AGENT_*` 都是适配层抛 `FacadeError`，路由不用改。
 - `BackendUnavailableError` 现在会让实时流断开（`1013`）；host 里单个 agent 不可用不能断开，所以 host 的 `StreamHub` 不抛它，改为对那个 agent 的请求返回 `503 AGENT_UNAVAILABLE`。
 - `storage.js`、`pairing/devices.js` 里的「重启 DSH」改由调用方提供（core AGENTS.md 里记的已知例外）。
 - DSH 插件行为不变，`check`、`contract`、`e2e` 照常要过。
@@ -73,7 +73,7 @@ core 的改动（不出现任何具体 agent）：
 
 ## 4. 适配器的关键设计
 
-**进程**：B1 先实测「一个 agent 进程同时托管多个会话」（两份调研都没测）。能用就一个 agent 一个进程，空闲会话用 `session/close` 释放；不能用就一个会话一个进程。两种情况都有 `maxActiveSessions`（同时运行的会话上限，超出时新任务返回 `503`，说明原因）和空闲回收。进程崩溃时：正在运行的轮次记为 `interrupted`，未处理的 attention 收起（`by: other`），下次操作这个会话时用 `session/resume` 重新打开。
+**进程**：**一个 agent 一个进程**，托管它的所有会话，空闲会话用 `session/close` 释放。2026-11-30 实测：`agy acp` 和 `claude-agent-acp` 都能在一个进程里同时运行两个会话（并发发消息、其中一个审批、关掉一个后另一个继续），关掉的会话再发消息报「找不到会话」，要先 `session/resume`。Claude Code 两个会话一个进程约 550 MB（一个会话约 410 MB）。注意：Claude Code 的适配器发来的请求 `id` 可以是 `0`，判断请求和通知要看有没有 `id` 字段，不能看真假。另有 `maxActiveSessions`（同时运行的会话上限，超出时新任务返回 `503`，说明原因）和空闲回收。进程崩溃时：正在运行的轮次记为 `interrupted`，未处理的 attention 收起（`by: other`），下次操作这个会话时用 `session/resume` 重新打开。
 
 **会话列表**：只列 host 自己建的会话（`sessions.json` 记下会话 id、agent、cwd、工作区、标题）。终端里的 `claude`、`agy` 会话不列，也就不会两个进程同时写一个会话（两份调研 4.2）。
 
@@ -91,11 +91,11 @@ core 的改动（不出现任何具体 agent）：
 
 **提问**：`elicitation/create`（`mode: form`）→ attention `question`。按 JSON Schema 解析，不按字段名：有 `oneOf` 的是单选，`type: array` 且 `items.anyOf` 的是多选，没有选项的字符串字段如果描述里指向某一题，作为那题的 `custom`。解析不了的表单（其他类型的字段、嵌套）回 `decline`，并在会话里显示一条说明，不让 agent 一直卡着。客户端能力声明里要带 `elicitation: { form: {} }`，否则 Claude Code 会禁用提问工具。
 
-**模型和权限模式**：都从 `configOptions` 读（`category` 为 `model`、`mode`）。模型的 `provider` 固定为 agent 的 id。权限模式：**新建和打开会话后立即设成 `default`**，不继承用户本机设置（两份调研 4.1）；`bypassPermissions` 这类「全部放行」的模式在 `security.md` 写明边界之前不出现在列表里。思考强度（`thought_level`、`effort`）B1 不暴露，用 agent 的默认值，以后另加协议字段。
+**模型和权限模式**：都从 `configOptions` 读（`category` 为 `model`、`mode`）。模型的 `provider` 固定为 agent 的 id。权限模式：**新建和打开会话后立即设成 `default`**，不继承用户本机设置（两份调研 4.1）；`bypassPermissions` 这类「全部放行」的模式在 `security.md` 写明边界之前不出现在列表里。思考强度：两个 agent 的 `configOptions` 里都是 `category: thought_level`（Claude Code 的 `effort`：`default`、`low` … `max`；Antigravity 的 `thought_level`：`low` … `xhigh`），按协议第 4 节「思考强度」提供（用户决定 B1 就做）。
 
 **计划**：收到 ACP 的 `plan` 推送就用它；配置了 `planTool` 时，把那个工具调用的参数转成计划（Antigravity 的 `update_steps`），这个工具调用不在聊天里显示。`goal` 为 `null`。
 
-**能力表**：`workspaces`、`directories` 为 `true`（host 自己的工作区列表）；`fork` B1 为 `false`（ACP 的 `session/fork` 只能整个会话分支，不能「从某一轮之前」）；`plan` 看有没有 `planTool` 或 agent 是否推过 `plan`；`usage`、`models`、`permissionPresets` 为 `true`；`images` 取 `promptCapabilities.image`；`steer` 为 `false`。
+**能力表**：`workspaces`、`directories` 为 `true`（host 自己的工作区列表）；`fork` B1 为 `false`（ACP 的 `session/fork` 只能整个会话分支，不能「从某一轮之前」）；`plan` 看有没有 `planTool` 或 agent 是否推过 `plan`；`usage`、`models`、`permissionPresets` 为 `true`；`thinkingLevels` 看 agent 有没有 `thought_level` 配置项；`images` 取 `promptCapabilities.image`；`steer` 为 `false`。
 
 ## 5. 安全
 
@@ -112,8 +112,12 @@ core 的改动（不出现任何具体 agent）：
 - **冒烟脚本**（`npm run smoke -- claude-code`）：开发机上用真实 agent 跑一遍主要流程，只在动手实现和升级 agent 版本时手动跑。
 - CI：`host` 的 lint、typecheck、单元和集成测试加进现有的 Node 工作流（Linux、Windows）。
 
-## 7. 需要你决定的
+## 7. 已确认（2026-11-30）
 
-1. **终端里的会话**：B1 只列 host 自己建的会话（推荐，安全、简单）；还是也列出终端里的会话、只读显示？
-2. **Claude Code 的 ACP 适配器**：写进 `host/package.json` 当依赖、锁定版本（推荐，版本可控，兼容性检测好做）；还是像 ADR 写的那样由你自己装、在配置里填路径？
-3. **思考强度**：B1 不暴露（推荐，要先改协议）；还是 B1 就加进协议？
+1. 只列 host 自己建的会话，终端里的会话不列。
+2. Claude Code 的 ACP 适配器（`@agentclientprotocol/claude-agent-acp`）写进 `host/package.json`，锁定版本。
+3. 思考强度 B1 就做，先改了 `protocol.md`（第 4 节「思考强度」）。
+
+## 8. 模型列表从哪来
+
+ACP 只在 `session/new`、`session/load`、`session/resume` 的结果里给出 `configOptions`，没有单独的「列出模型」。host 把每个 agent 最近一次拿到的 `configOptions` 存进 `agents.json`，`/v1/models`、`/v1/permission-presets`、`/v1/thinking-levels` 从这里读；这个 agent 还从来没有建过会话时，列表为空、`default` 为 `null`（App 不显示选择入口，用 agent 的默认值）。不为了读列表专门建会话：两种 agent 都会把会话存进自己的历史。

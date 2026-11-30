@@ -280,6 +280,17 @@ export const ROUTES = Object.freeze([
   },
   {
     method: 'POST',
+    path: '/v1/sessions/{id}/thinking-level',
+    auth: true,
+    async handle(req, res, ctx, auth) {
+      const body = await readJsonBody(req)
+      const result = await ctx.facade.setThinkingLevel(deviceIdOf(auth), auth.params.id ?? '', body)
+      ctx.sessionChanged?.(auth.params.id ?? '')
+      sendJson(res, 200, result)
+    },
+  },
+  {
+    method: 'POST',
     path: '/v1/attention/{id}/answer',
     auth: true,
     async handle(req, res, ctx, auth) {
@@ -342,7 +353,7 @@ export const ROUTES = Object.freeze([
     path: '/v1/models',
     auth: true,
     async handle(_req, res, ctx, auth) {
-      sendJson(res, 200, await ctx.facade.models(deviceIdOf(auth)))
+      sendJson(res, 200, await ctx.facade.models(deviceIdOf(auth), agentOf(auth)))
     },
   },
   {
@@ -350,10 +361,32 @@ export const ROUTES = Object.freeze([
     path: '/v1/permission-presets',
     auth: true,
     async handle(_req, res, ctx, auth) {
-      sendJson(res, 200, await ctx.facade.permissionPresets(deviceIdOf(auth)))
+      sendJson(res, 200, await ctx.facade.permissionPresets(deviceIdOf(auth), agentOf(auth)))
+    },
+  },
+  {
+    method: 'GET',
+    path: '/v1/thinking-levels',
+    auth: true,
+    async handle(_req, res, ctx, auth) {
+      sendJson(res, 200, await ctx.facade.thinkingLevels(deviceIdOf(auth), agentOf(auth)))
     },
   },
 ])
+
+/** agent 的 id（protocol.md 第 4 节「多个 agent」） */
+export const AGENT_ID = /^[a-z][a-z0-9-]{0,31}$/
+
+/**
+ * `?agent=` 查询参数。省略时为 undefined；格式不对时 400。
+ * @param {RequestAuth} auth
+ */
+function agentOf(auth) {
+  const agent = auth.query.get('agent')
+  if (agent === null) return undefined
+  if (!AGENT_ID.test(agent)) throw new FacadeError(400, 'BAD_REQUEST', 'agent 格式不对')
+  return agent
+}
 
 /** @param {RequestAuth} auth */
 const deviceIdOf = (auth) => /** @type {import('../pairing/devices.js').DeviceInfo} */ (auth.device).deviceId

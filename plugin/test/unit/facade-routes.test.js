@@ -47,9 +47,9 @@ beforeEach(async () => {
   }
   const facade = /** @type {import('@kite/core/backend.js').Backend} */ (/** @type {unknown} */ ({
     directories: op('directories'), createDirectory: op('createDirectory'), registerWorkspace: op('registerWorkspace'),
-    workspaces: op('workspaces'), sessions: op('sessions'), models: op('models'), permissionPresets: op('permissionPresets'), messages: op('messages'), usage: op('usage'), plan: op('plan'), image: op('image'),
+    workspaces: op('workspaces'), sessions: op('sessions'), models: op('models'), permissionPresets: op('permissionPresets'), thinkingLevels: op('thinkingLevels'), messages: op('messages'), usage: op('usage'), plan: op('plan'), image: op('image'),
     createSession: op('createSession'), prompt: op('prompt'), fork: op('fork'), cancel: op('cancel'), selectModel: op('selectModel'),
-    setPermissionPreset: op('setPermissionPreset'), answerAttention: op('answerAttention'),
+    setPermissionPreset: op('setPermissionPreset'), setThinkingLevel: op('setThinkingLevel'), answerAttention: op('answerAttention'),
   }))
   /** @type {{ event: string, detail?: Record<string, string> }[]} */
   const audit = []

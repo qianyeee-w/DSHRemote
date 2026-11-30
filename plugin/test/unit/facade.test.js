@@ -332,6 +332,28 @@ test('【反向】写操作：格式不对的参数不会发给 DSH', async () =
   assert.equal(fake.calls.length, 0)
 })
 
+test('多个 agent：只认识 dsh；思考强度不支持（501）；不认识的 agent 400，都不发给 DSH', async () => {
+  const fake = fakeConnection({
+    'session/create': { ok: true, value: { sessionId: 'session-new' } },
+    'permissionPresets/catalog': { ok: true, value: fixture('permission-presets.json') },
+  })
+  const facade = new Facade(fake.connection)
+  assert.deepEqual(await facade.createSession(ACTOR, { agent: 'dsh' }), { sessionId: 'session-new' })
+  assert.ok((await facade.permissionPresets(ACTOR, 'dsh')).presets.length > 0)
+  fake.calls.length = 0
+  const bad = (/** @type {FacadeError} */ e) => e instanceof FacadeError && e.status === 400
+  await assert.rejects(facade.createSession(ACTOR, { agent: 'claude-code' }), bad)
+  await assert.rejects(facade.createSession(ACTOR, { agent: 1 }), bad)
+  await assert.rejects(facade.models(ACTOR, 'claude-code'), bad)
+  await assert.rejects(facade.permissionPresets(ACTOR, 'antigravity'), bad)
+  await assert.rejects(facade.thinkingLevels(ACTOR, 'claude-code'), bad)
+  const unsupported = (/** @type {FacadeError} */ e) => e instanceof FacadeError && e.status === 501 && e.code === 'NOT_SUPPORTED'
+  await assert.rejects(facade.thinkingLevels(ACTOR), unsupported)
+  await assert.rejects(facade.thinkingLevels(ACTOR, 'dsh'), unsupported)
+  await assert.rejects(facade.setThinkingLevel(ACTOR, 's1', { level: 'high' }), unsupported)
+  assert.equal(fake.calls.length, 0)
+})
+
 test('【反向】权限模式：只能切换到 DSH 列出的模式，不能借机执行其他命令（安全红线 8）', async () => {
   const fake = fakeConnection({
     'permissionPresets/catalog': { ok: true, value: fixture('permission-presets.json') },

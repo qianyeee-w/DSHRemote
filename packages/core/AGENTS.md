@@ -63,8 +63,7 @@ packages/core/
 
 ## 约定
 
-- **不能出现具体 agent 的代码**：不 import `plugin/` 下的任何东西，不出现 DSH 等 agent 的接口、字段和文字。和 agent 有关的部分通过 `src/backend.js` 的接口由调用方传入（`Backend`、`StreamHub`、`BackendDescriptor`、`BackendView`、`listenError` 的 `conflictHint`、`openStorage` 的目录）。
-  - 已知例外：`storage.js`、`pairing/devices.js` 中状态文件损坏的报错写着「重启 DSH」，是抽出 core 时为了行为不变保留的，写 host 时改成由调用方提供。
+- **不能出现具体 agent 的代码**：不 import `plugin/` 下的任何东西，不出现 DSH 等 agent 的接口、字段和文字。和 agent 有关的部分通过 `src/backend.js` 的接口由调用方传入（`Backend`、`StreamHub`、`BackendDescriptor`、`BackendView`、`listenError` 的 `conflictHint`、`openStorage` 的目录和 `restartHint`）。
 - 每个 JS 文件第一行写 `// @ts-check`，用 JSDoc 标注类型。类型检查不通过，不能提交。
 - 运行时依赖只允许 `ws`。其他库要么放进 `src/vendor/` 并保留原许可证声明，要么先写 ADR。开发依赖不受此限制。
 - **新增 `/v1/*` 接口只能通过 `src/server/routes.js` 的路由表**，并且必须先写进 `docs/protocol.md`。`auth: false` 只能用于 protocol.md 中标注「无需认证」的接口（安全红线第 3、8 条）。

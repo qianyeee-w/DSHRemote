@@ -37,6 +37,7 @@ export class BackendUnavailableError extends Error {
 
 /**
  * 路由用到的外观层操作（protocol.md 第 4 节列出的接口，安全红线第 8 条）。第一个参数都是调用方的 deviceId。
+ * `agent` 是 `?agent=` 查询参数（路由已校验格式，省略时为 undefined）；不认识的 agent 由实现抛 400，没有这项能力抛 501 NOT_SUPPORTED。
  * 请求体一律是 `unknown`，由实现自己校验；返回值除了路由要读的字段外，原样作为 JSON 返回给 App。
  * @typedef {{
  *   workspaces(actor: string): Promise<unknown>,
@@ -50,13 +51,15 @@ export class BackendUnavailableError extends Error {
  *   cancel(actor: string, sessionId: string): Promise<unknown>,
  *   selectModel(actor: string, sessionId: string, body: unknown): Promise<unknown>,
  *   setPermissionPreset(actor: string, sessionId: string, body: unknown): Promise<unknown>,
+ *   setThinkingLevel(actor: string, sessionId: string, body: unknown): Promise<unknown>,
  *   answerAttention(actor: string, attentionId: string, body: unknown): Promise<{ attentionId: string }>,
  *   messages(actor: string, sessionId: string, options?: { before?: string | undefined, limit?: number | undefined }): Promise<unknown>,
  *   image(actor: string, sessionId: string, imageId: string): Promise<{ mediaType: string, data: Buffer }>,
  *   plan(actor: string, sessionId: string): Promise<unknown>,
  *   usage(actor: string, sessionId: string): Promise<unknown>,
- *   models(actor: string): Promise<unknown>,
- *   permissionPresets(actor: string): Promise<unknown>,
+ *   models(actor: string, agent?: string): Promise<unknown>,
+ *   permissionPresets(actor: string, agent?: string): Promise<unknown>,
+ *   thinkingLevels(actor: string, agent?: string): Promise<unknown>,
  * }} Backend
  */
 

@@ -48,10 +48,11 @@ function publicInfo({ tokenHash: _tokenHash, ...info }) {
 /**
  * 校验 devices.json 的内容。格式不对时抛出，让插件以失败状态停下，而不是当作「没有设备」继续运行。
  * @param {unknown} data
+ * @param {string} restartHint 见 Storage.restartHint
  * @returns {DeviceRecord[]}
  */
-function parseDevicesFile(data) {
-  const fail = (/** @type {string} */ why) => { throw new Error(`devices.json 格式不正确：${why}。请检查或删除该文件后重启 DSH（删除后所有手机需要重新配对）`) }
+function parseDevicesFile(data, restartHint) {
+  const fail = (/** @type {string} */ why) => { throw new Error(`devices.json 格式不正确：${why}。请检查或删除该文件后${restartHint}（删除后所有手机需要重新配对）`) }
   if (typeof data !== 'object' || data === null || Array.isArray(data)) fail('顶层不是对象')
   const file = /** @type {{ version?: unknown, devices?: unknown }} */ (data)
   if (file.version !== 1) fail(`不支持的版本 ${JSON.stringify(file.version)}`)
@@ -101,7 +102,7 @@ export class DeviceRegistry {
    */
   static async open(storage, options = {}) {
     const data = await storage.readJson(DEVICES_FILE)
-    const devices = data === undefined ? [] : parseDevicesFile(data)
+    const devices = data === undefined ? [] : parseDevicesFile(data, storage.restartHint)
     return new DeviceRegistry(storage, devices, options.now ?? Date.now)
   }
 

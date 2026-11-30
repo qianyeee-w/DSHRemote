@@ -21,5 +21,5 @@ export function resolveDshHome(env = process.env) {
  * @param {{ dshHome?: string }} [options]
  */
 export function openPluginStorage(options = {}) {
-  return openStorage({ dir: join(options.dshHome ?? resolveDshHome(), 'kite') })
+  return openStorage({ dir: join(options.dshHome ?? resolveDshHome(), 'kite'), restartHint: '重启 DSH' })
 }

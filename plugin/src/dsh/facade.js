@@ -242,6 +242,12 @@ function assertSessionId(sessionId) {
 }
 /** @param {string} message */
 const badRequest = (message) => new FacadeError(400, 'BAD_REQUEST', message)
+const notSupported = () => new FacadeError(501, 'NOT_SUPPORTED', 'DSH 没有这项功能')
+
+/** 插件只有一个 agent：dsh（protocol.md 第 4 节「多个 agent」）。省略时就是它。 @param {string | undefined} agent */
+function assertAgent(agent) {
+  if (agent !== undefined && agent !== 'dsh') throw badRequest('没有这个 agent')
+}
 
 /** 目录异常在外观层转换，不把系统错误带到路由或日志。 @template T @param {() => Promise<T>} action */
 async function directoryOperation(action) {
@@ -423,9 +429,10 @@ export class Facade {
 
   /**
    * 模型列表（protocol.md 第 4 节）。能拿到 DSH 的模型服务时，每一项带上能否看图（images），拿不到或查询失败时不带。
-   * @param {string} actor
+   * @param {string} actor @param {string} [agent] `?agent=`：只认识 dsh
    */
-  async models(actor) {
+  async models(actor, agent) {
+    assertAgent(agent)
     const catalog = convertModelCatalog(unwrap(await this.#dsh.call('session/modelCatalog', {}, { actor })))
     const llm = this.#llm()
     if (llm) {
@@ -447,8 +454,9 @@ export class Facade {
     return { ...catalog, imageInput: true }
   }
 
-  /** @param {string} actor */
-  async permissionPresets(actor) {
+  /** @param {string} actor @param {string} [agent] */
+  async permissionPresets(actor, agent) {
+    assertAgent(agent)
     return convertPermissionPresets(unwrap(await this.#dsh.call('permissionPresets/catalog', {}, { actor })))
   }
 
@@ -490,6 +498,8 @@ export class Facade {
    */
   async createSession(actor, body) {
     const b = isObject(body) ? body : {}
+    if (b.agent !== undefined && typeof b.agent !== 'string') throw badRequest('agent 格式不对')
+    assertAgent(b.agent)
     /** @type {Record<string, unknown>} */
     const request = {}
     if (b.workspaceId !== undefined) {
@@ -732,6 +742,21 @@ export class Facade {
     if (!result) throw new FacadeError(502, 'DSH_ERROR', 'DSH 没有提供切换权限模式的命令')
     if (result.kind !== 'success') throw new FacadeError(502, 'DSH_ERROR', 'DSH 没有切换权限模式')
     return { permissionPreset: b.preset }
+  }
+
+  /**
+   * 思考强度（protocol.md 第 4 节「思考强度」）：DSH 没有这项能力。
+   * @param {string} _actor @param {string} [agent]
+   */
+  async thinkingLevels(_actor, agent) {
+    assertAgent(agent)
+    throw notSupported()
+  }
+
+  /** @param {string} _actor @param {string} sessionId @param {unknown} _body */
+  async setThinkingLevel(_actor, sessionId, _body) {
+    assertSessionId(sessionId)
+    throw notSupported()
   }
 
   /**

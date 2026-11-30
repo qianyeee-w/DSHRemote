@@ -61,6 +61,7 @@ async function fsyncDir(/** @type {string} */ dir) {
 /**
  * @typedef {object} Storage
  * @property {string} dir 状态目录的绝对路径
+ * @property {string} restartHint 状态文件损坏时让用户做什么，例如「重启 DSH」（报错的结尾）
  * @property {(name: string) => Promise<unknown>} readJson 读取 JSON；文件不存在时返回 undefined；内容损坏时抛出 StorageError
  * @property {(name: string, value: unknown) => Promise<void>} writeJson 原子写入 JSON
  * @property {(name: string) => Promise<string | undefined>} readText 读取文本；文件不存在时返回 undefined
@@ -70,10 +71,10 @@ async function fsyncDir(/** @type {string} */ dir) {
 
 /**
  * 打开（必要时创建）状态目录，并清理上次崩溃遗留的临时文件。
- * @param {{ dir: string }} options dir 是状态目录本身
+ * @param {{ dir: string, restartHint?: string }} options dir 是状态目录本身；restartHint 见 Storage
  * @returns {Promise<Storage>}
  */
-export async function openStorage({ dir }) {
+export async function openStorage({ dir, restartHint = '重启程序' }) {
   await mkdir(dir, { recursive: true, mode: DIR_MODE })
   if (!IS_WINDOWS) await chmod(dir, DIR_MODE) // 目录已存在时，mkdir 不会修改权限
 
@@ -116,13 +117,14 @@ export async function openStorage({ dir }) {
 
   return {
     dir,
+    restartHint,
     async readJson(name) {
       const text = await readOptional(name)
       if (text === undefined) return undefined
       try {
         return JSON.parse(text)
       } catch (error) {
-        throw new StorageError(`状态文件已损坏，无法解析：${join(dir, name)}。请检查或删除该文件后重启 DSH。`, error)
+        throw new StorageError(`状态文件已损坏，无法解析：${join(dir, name)}。请检查或删除该文件后${restartHint}。`, error)
       }
     },
     async writeJson(name, value) {

@@ -16,7 +16,11 @@ npm test              # 单元测试和用假 ACP agent 跑的整体测试
 npm run check         # 以上三项。提交前必须通过
 npm run smoke -- claude-code   # 真实 agent 的冒烟测试：花额度，手动跑，不进 CI。改了适配器或升级 agent 版本时跑
 npm run smoke -- antigravity   #   需要本机已经登录 claude / agy
+npm run pack          # 安装包 dist/kite-host-<版本>.tgz（core 和 ws 打包在里面，Claude Code 的适配器安装时下载）
+npm run package-check -- <安装包>  # 装到临时目录、用默认配置启动、读 /v1/info（CI 在 Linux 和 Windows 上跑）
 ```
+
+给用户的安装和使用说明在 `README.md`（会进安装包）。开机自启：`kite-host service install | uninstall | status`（`src/service.js`）。
 
 core 改动后同样要跑 `packages/core` 和 `plugin/` 的检查。
 
@@ -36,6 +40,9 @@ host/
 │   ├── host.js           # 组装 core 和适配器（对照 plugin/index.js）
 │   ├── config.js         # 配置文件的默认值和校验
 │   ├── paths.js          # 数据目录
+│   ├── service.js        # 开机自启：systemd 用户服务、Windows「启动」文件夹
+│   ├── log-file.js       # 后台运行时的日志文件（5 MB 轮换）
+│   ├── versions.js       # 支持的 agent 版本（按 agentInfo.name 认）
 │   ├── facade.js         # core 的 Backend + StreamHub：按会话找 agent、能力表、501、并发上限、状态文件
 │   ├── session.js        # 一个会话：轮次和排队、草稿、工具调用、审批和提问、每次打开都设权限模式
 │   ├── transcript.js     # 消息和轮次的 JSONL 记录、历史分页、图片
@@ -46,6 +53,7 @@ host/
 └── test/
     ├── fake-agent/       # 假 ACP agent，模拟 Claude Code 和 Antigravity 两种风格
     ├── unit/             # 单元测试、整体测试（真实 TLS + 假 agent）
+    ├── package/          # 安装包检查
     └── smoke/            # 真实 agent 的冒烟测试
 ```
 

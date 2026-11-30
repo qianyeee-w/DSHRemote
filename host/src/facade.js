@@ -17,6 +17,7 @@ import { HostSession, DEFAULT_MODE } from './session.js'
 import { AgentUnavailableError } from './acp/agent.js'
 import { RpcError } from './acp/rpc.js'
 import { configLists, isObject, safeModes } from './acp/mapping.js'
+import { isCompatible } from './versions.js'
 
 const SESSIONS_FILE = 'sessions.json'
 const WORKSPACES_FILE = 'workspaces.json'
@@ -237,13 +238,16 @@ export class HostFacade {
   agentsInfo() {
     return [...this.#agents.values()].map(({ agent }) => {
       const { features } = agent.status()
-      return { id: agent.id, name: agent.config.name, version: features.version, compatible: null, capabilities: this.#capabilities(agent.id) }
+      return { id: agent.id, name: agent.config.name, version: features.version, compatible: isCompatible(features.name, features.version), capabilities: this.#capabilities(agent.id) }
     })
   }
 
   /** 配对页上每个 agent 的状态 */
   agentViews() {
-    return [...this.#agents.values()].map(({ agent }) => ({ id: agent.id, name: agent.config.name, ...agent.status() }))
+    return [...this.#agents.values()].map(({ agent }) => {
+      const status = agent.status()
+      return { id: agent.id, name: agent.config.name, ...status, compatible: isCompatible(status.features.name, status.features.version) }
+    })
   }
 
   /** @param {string} agentId */

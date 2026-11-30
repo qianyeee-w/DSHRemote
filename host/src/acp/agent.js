@@ -30,6 +30,7 @@ const CALL_TIMEOUT_MS = 120_000
 
 /**
  * @typedef {object} AgentFeatures 从 initialize 的结果得出
+ * @property {string | null} name agentInfo.name（用来认出是哪个 agent，src/versions.js）
  * @property {string | null} version
  * @property {boolean} images
  * @property {boolean} resume session/resume
@@ -57,7 +58,7 @@ export class AcpAgent {
   #error
   #failedAt = 0
   /** @type {AgentFeatures} */
-  #features = { version: null, images: false, resume: false, load: false, close: false }
+  #features = { name: null, version: null, images: false, resume: false, load: false, close: false }
   /** @type {import('node:child_process').ChildProcess | undefined} */
   #child
   /** @type {JsonRpcConnection | undefined} */
@@ -192,6 +193,7 @@ export class AcpAgent {
     const caps = isObject(init.agentCapabilities) ? init.agentCapabilities : {}
     const sessionCaps = isObject(caps.sessionCapabilities) ? caps.sessionCapabilities : {}
     this.#features = {
+      name: isObject(init.agentInfo) && typeof init.agentInfo.name === 'string' ? init.agentInfo.name.slice(0, 128) : null,
       version: isObject(init.agentInfo) && typeof init.agentInfo.version === 'string' ? init.agentInfo.version.slice(0, 64) : null,
       images: isObject(caps.promptCapabilities) && caps.promptCapabilities.image === true,
       resume: isObject(sessionCaps.resume),

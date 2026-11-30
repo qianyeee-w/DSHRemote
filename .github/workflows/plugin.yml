@@ -87,6 +87,32 @@ jobs:
       - run: npm test
         working-directory: host
 
+  host-package:
+    name: host package install (${{ matrix.os }})
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: host
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci
+        working-directory: .
+      # 打 host 的安装包，npm install -g 到临时目录，用默认配置启动并读 /v1/info（docs/plans/host.md 第 10 节）
+      - id: pack
+        run: npm run pack -- --out "${{ runner.temp }}/host-package"
+      - run: npm run package-check -- "${{ steps.pack.outputs.package }}"
+
   load:
     name: load (source + package) + contract + e2e + relay-e2e + dev-server in real dsh web (${{ matrix.os }})
     needs: check

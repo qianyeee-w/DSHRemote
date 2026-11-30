@@ -12,6 +12,7 @@
   "files": [
     "index.js",
     "src",
+    "README.md",
     "LICENSE"
   ],
   "engines": {
@@ -23,7 +24,9 @@
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json",
     "check": "npm run lint && npm run typecheck && npm test",
-    "smoke": "node test/smoke/smoke.mjs"
+    "smoke": "node test/smoke/smoke.mjs",
+    "pack": "node scripts/pack.mjs",
+    "package-check": "node test/package/package-check.mjs"
   },
   "dependencies": {
     "@agentclientprotocol/claude-agent-acp": "0.113.0",

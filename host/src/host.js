@@ -126,7 +126,8 @@ export async function startHost(options) {
           label: a.name,
           versionText: a.state === 'failed' ? `不可用：${a.error ?? '启动失败'}`
             : a.state === 'stopped' ? '未启动（第一次用到时启动）'
-              : a.features.version ?? '未知版本',
+              : a.compatible === false ? `${a.features.version}（不在支持的版本范围内，可能有功能不正常）`
+                : a.features.version ?? '未知版本',
           state: VIEW_STATE[a.state],
         })),
       }),

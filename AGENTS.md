@@ -17,6 +17,7 @@ Android App ──HTTPS / WSS（证书指纹固定 + 设备 token）──> 电�
 
 - `packages/core/`：电脑端和具体 agent 无关的公共部分（Node，`@kite/core`）：局域网 TLS 服务、配对和设备 token 认证、`/v1/*` 外观层的路由白名单和实时流、本机配对页（ADR 0017）。
 - `plugin/`：电脑端插件（Node，DSH 插件）= `packages/core` + DSH 适配层。装在官方 Desktop 或 `dsh web` 上，把外观层的操作转成 DSH 的接口调用。
+- `host/`：独立常驻程序（Node，ADR 0017）= `packages/core` + 通用 ACP 适配器，接 Claude Code、Antigravity。手机把它当成另一台「电脑」配对。
 - Node 子项目用 npm workspaces 管理，在仓库根目录 `npm install`，只有根目录一个 `package-lock.json`。
 - `android/`：Android App（Kotlin + Jetpack Compose）。
 - `relay/`：中继（Go，Docker 部署），用户自己部署在 VPS 上，按 SNI 把手机的 TLS 连接原样转给电脑端，不解密（ADR 0016）。电脑端已接入（中继配置在本机配对页上填写，隧道在 `packages/core/src/relay/`）；App 局域网优先，连不上时自动经中继（`data/live/HostConnection.kt`）。
@@ -36,7 +37,7 @@ Android App ──HTTPS / WSS（证书指纹固定 + 设备 token）──> 电�
 | `docs/design/ui-redesign/` | 新版界面的设计规格：截图、可打开的样稿、颜色字号和各屏规则。**改 App 界面之前必读**，落地顺序见 `docs/plans/ui-redesign.md` |
 | `docs/research/` | 调研记录。`dsh-session-api.md` 记录了 DSH 0.2.2-rc.1 接口的实测结论，**写插件的 DSH 适配层之前必读**；`dsh-plugin-install.md` 记录了 DSH 安装第三方插件的方式（安装包格式的依据） |
 
-各子项目自己的命令和约定写在 `packages/core/AGENTS.md`、`plugin/AGENTS.md`、`relay/AGENTS.md` 和 `android/AGENTS.md` 里。
+各子项目自己的命令和约定写在 `packages/core/AGENTS.md`、`plugin/AGENTS.md`、`host/AGENTS.md`、`relay/AGENTS.md` 和 `android/AGENTS.md` 里。
 
 ## 版本基线
 

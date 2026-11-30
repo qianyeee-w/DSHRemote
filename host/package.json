@@ -1,0 +1,41 @@
+{
+  "name": "@kite/host",
+  "version": "0.1.0",
+  "description": "Kite 的独立常驻程序：让 Android 手机通过 ACP 操控电脑上的 Claude Code、Antigravity 等 agent（ADR 0017）。",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "bin": {
+    "kite-host": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "src",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test \"test/unit/**/*.test.js\"",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json",
+    "check": "npm run lint && npm run typecheck && npm test",
+    "smoke": "node test/smoke/smoke.mjs"
+  },
+  "dependencies": {
+    "@agentclientprotocol/claude-agent-acp": "0.113.0",
+    "@kite/core": "0.0.0",
+    "ws": "8.22.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.20.5",
+    "@types/ws": "8.18.2",
+    "eslint": "10.14.0",
+    "globals": "17.14.0",
+    "typescript": "7.0.2"
+  }
+}

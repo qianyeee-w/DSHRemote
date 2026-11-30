@@ -121,3 +121,13 @@ core 的改动（不出现任何具体 agent）：
 ## 8. 模型列表从哪来
 
 ACP 只在 `session/new`、`session/load`、`session/resume` 的结果里给出 `configOptions`，没有单独的「列出模型」。host 把每个 agent 最近一次拿到的 `configOptions` 存进 `agents.json`，`/v1/models`、`/v1/permission-presets`、`/v1/thinking-levels` 从这里读；这个 agent 还从来没有建过会话时，列表为空、`default` 为 `null`（App 不显示选择入口，用 agent 的默认值）。不为了读列表专门建会话：两种 agent 都会把会话存进自己的历史。
+
+## 9. B1 结果（2026-11-30）
+
+代码在 `host/`（说明见 [`host/AGENTS.md`](../../host/AGENTS.md)），core 和 DSH 插件的配合改动：`?agent=`、思考强度两个接口（插件返回 501）、状态文件报错的提示由调用方提供、截断和图片校验挪进 `core/content/`、配对页的后端可以有多行。
+
+- **测试**：core 153、plugin 202、host 30 个用例通过。host 的整体测试用假 ACP agent（模拟两种风格）走完：权限模式强制「每次询问」、流式草稿和替换、轮次和用量、审批（含拒绝后工具记为 rejected、`allow-always`、Antigravity 没有这一项）、提问、`update_steps` 计划、排队和停止、模型／权限模式／思考强度、501、去重、图片和分页、agent 崩溃后 interrupted 并重启再设权限模式、并发上限、重启 host 后会话和历史还在。
+- **真实 agent 冒烟**（`npm run smoke`）：Antigravity（`agy` 1.5.20）和 Claude Code（适配器 0.113.0，用本机的 `claude` 2.1.332）全部通过：新建会话后权限模式是 `default`，换便宜的模型，简单回复，命令审批允许后文件确实创建，提问回答后 agent 复述了答案，停止长任务，用量和历史分页。冒烟产生的会话已从两个 agent 的历史里删掉。
+- **实测发现**：Claude Code 的提问表单按约定把问题放在 `message`（多题时在字段的 `description`），字段的 `title` 是简短的标题；Antigravity 把问题放在 `title`，`message` 是固定的英文。默认按约定处理，Antigravity 在配置里写 `questionInTitle: true`。`/v1/info` 里 Claude Code 的 `version` 是适配器的版本（0.113.0），不是 Claude Code 的版本。
+- **没做、留给后面**：`compatible` 目前一律为 `null`，版本范围和兼容性检测在 B2；开机自启、Windows 实测在 B2；App 按能力显示、选 agent、`allow-always`、思考强度的界面在 B3。会话的「插话」（`steer`）和「另开对话」（`fork`）B1 返回 501。
+- **依赖的大小**：`@anthropic-ai/claude-agent-sdk` 按平台带一份 Claude Code 二进制（Linux 版解压后约 400 MB），`npm install` 会下载它。适配器默认用这份二进制；配置的 `env` 里写 `CLAUDE_CODE_EXECUTABLE` 可以改用本机装的 `claude`。

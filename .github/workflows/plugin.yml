@@ -6,6 +6,7 @@ on:
     paths:
       - 'plugin/**'
       - 'packages/core/**'
+      - 'host/**'
       # 中继的端到端测试（relay-e2e）用 relay/ 的 Go 代码
       - 'relay/**'
       - 'package.json'
@@ -16,6 +17,7 @@ on:
     paths:
       - 'plugin/**'
       - 'packages/core/**'
+      - 'host/**'
       # 中继的端到端测试（relay-e2e）用 relay/ 的 Go 代码
       - 'relay/**'
       - 'package.json'
@@ -34,7 +36,7 @@ concurrency:
   group: plugin-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# 依赖用 npm workspaces 装在仓库根目录（packages/core 和 plugin 共用一个 package-lock.json），
+# 依赖用 npm workspaces 装在仓库根目录（packages/core、plugin、host 共用一个 package-lock.json），
 # 其他命令默认在 plugin 下运行
 defaults:
   run:
@@ -77,6 +79,13 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      # host：接 Claude Code、Antigravity 的独立程序（ADR 0017）。测试用假 ACP agent，不需要真实的 agent 和登录
+      - run: npm run lint
+        working-directory: host
+      - run: npm run typecheck
+        working-directory: host
+      - run: npm test
+        working-directory: host
 
   load:
     name: load (source + package) + contract + e2e + relay-e2e + dev-server in real dsh web (${{ matrix.os }})

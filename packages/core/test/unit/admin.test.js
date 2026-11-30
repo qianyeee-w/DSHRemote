@@ -10,7 +10,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { startAdminServer } from '../../src/admin/server.js'
-import { buildPairingUri, escapeHtml } from '../../src/admin/page.js'
+import { buildPairingUri, escapeHtml, renderAdminPage } from '../../src/admin/page.js'
 import { lanAddresses } from '../../src/admin/addresses.js'
 import { openInBrowser } from '../../src/admin/open-browser.js'
 import { PairingCodes } from '../../src/pairing/codes.js'
@@ -332,4 +332,20 @@ test('中继一栏：保存、显示状态；token 不出现在页面上；配�
   await post('/relay/clear')
   assert.deepEqual(calls, ['save', 'reset', 'clear'])
   assert.ok(env.audit.includes('admin.relay-saved') && env.audit.includes('admin.relay-cleared') && env.audit.includes('admin.relay-id-reset'))
+})
+
+test('后端可以有多行（host 的每个 agent 一行），第一行的状态带 id="backend-state"；版本那一行的标题可以换', () => {
+  const html = renderAdminPage({
+    csrfToken: 'c', pluginVersion: '0.1.0', versionLabel: 'kite-host 版本',
+    backend: [
+      { label: 'Claude Code', versionText: '2.1.332', state: 'ready' },
+      { label: 'Antigravity <b>', versionText: '未启动', state: 'closed' },
+    ],
+    hostName: 'pc', fingerprint: FINGERPRINT, lanPort: 3192, lanBind: '0.0.0.0', addresses: [], selectedAddress: undefined,
+    pairing: { code: undefined, expiresAt: undefined, lockedUntil: undefined }, devices: [], notice: undefined,
+  })
+  assert.ok(html.includes('<th>kite-host 版本</th>'))
+  assert.equal(html.match(/id="backend-state"/g)?.length, 1)
+  assert.ok(html.includes('<th>Claude Code</th><td>2.1.332 · <span id="backend-state" data-state="ready">'))
+  assert.ok(html.includes('<th>Antigravity &lt;b&gt;</th><td>未启动 · <span data-state="closed">'))
 })

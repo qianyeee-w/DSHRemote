@@ -42,7 +42,9 @@ const STATE_TEXT = { connecting: '正在连接…', ready: '已连接', unavaila
  * @typedef {object} AdminView
  * @property {string} csrfToken
  * @property {string} pluginVersion
- * @property {import('../backend.js').BackendView} backend
+ * @property {import('../backend.js').BackendView | readonly import('../backend.js').BackendView[]} backend 后端（host 有几个 agent 就有几行）。
+ *   第一行的状态带 id="backend-state"，测试和脚本读它
+ * @property {string} [versionLabel] 程序版本那一行的标题，默认「插件版本」
  * @property {string} hostName
  * @property {string} fingerprint
  * @property {number} lanPort
@@ -145,6 +147,9 @@ export function renderAdminPage(v) {
   // 有配对码时每 15 秒刷新一次，过期后页面自动更新
   const refresh = v.pairing.code ? '<meta http-equiv="refresh" content="15">' : ''
 
+  /** @type {readonly import('../backend.js').BackendView[]} */
+  const backends = Array.isArray(v.backend) ? v.backend : [/** @type {import('../backend.js').BackendView} */ (v.backend)]
+  const backendRows = backends.map((b, i) => `  <tr><th>${escapeHtml(b.label)}</th><td>${escapeHtml(b.versionText)} · <span ${i === 0 ? 'id="backend-state" ' : ''}data-state="${escapeHtml(b.state)}">${escapeHtml(STATE_TEXT[b.state])}</span></td></tr>`).join('\n')
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -178,8 +183,8 @@ ${v.relay ? `<h2>中继</h2>\n${relaySection(v.relay, csrf)}` : ''}
   <tr><th>名称</th><td>${escapeHtml(v.hostName)}</td></tr>
   <tr><th>局域网服务</th><td class="mono">${escapeHtml(v.lanBind)}:${escapeHtml(v.lanPort)}（HTTPS）</td></tr>
   <tr><th>证书指纹</th><td class="mono fp"><strong>${escapeHtml(v.fingerprint.slice(0, 8))}</strong>${escapeHtml(v.fingerprint.slice(8))}<br><span class="muted">${escapeHtml(groupFingerprint(v.fingerprint))}</span></td></tr>
-  <tr><th>插件版本</th><td>${escapeHtml(v.pluginVersion)}</td></tr>
-  <tr><th>${escapeHtml(v.backend.label)}</th><td>${escapeHtml(v.backend.versionText)} · <span id="backend-state" data-state="${escapeHtml(v.backend.state)}">${escapeHtml(STATE_TEXT[v.backend.state])}</span></td></tr>
+  <tr><th>${escapeHtml(v.versionLabel ?? '插件版本')}</th><td>${escapeHtml(v.pluginVersion)}</td></tr>
+${backendRows}
 </table>
 <p class="muted">手动输入地址配对时，App 会显示电脑证书指纹的前 8 位，请和上面加粗的 8 位核对一致后再继续。<br>
 这个页面只能在本机打开。</p>

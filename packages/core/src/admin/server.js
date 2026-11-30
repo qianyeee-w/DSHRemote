@@ -66,7 +66,7 @@ async function readForm(req) {
  * @property {number} port
  * @property {import('../pairing/codes.js').PairingCodes} codes
  * @property {import('../pairing/devices.js').DeviceRegistry} devices
- * @property {() => { fingerprint: string, lanPort: number, lanBind: string, pluginVersion: string, backend: import('../backend.js').BackendView }} info
+ * @property {() => { fingerprint: string, lanPort: number, lanBind: string, pluginVersion: string, versionLabel?: string, backend: import('../backend.js').BackendView | readonly import('../backend.js').BackendView[] }} info
  * @property {(event: string, detail?: Record<string, string>) => void} [audit]
  * @property {AdminRelay} [relay] 中继一栏；没有时配对页不显示中继
  * @property {() => import('./addresses.js').LanAddress[]} [addresses] 测试时注入
@@ -182,6 +182,7 @@ export async function startAdminServer(options) {
         csrfToken,
         pluginVersion: info.pluginVersion,
         backend: info.backend,
+        ...(info.versionLabel ? { versionLabel: info.versionLabel } : {}),
         hostName: hostname(),
         fingerprint: info.fingerprint,
         lanPort: info.lanPort,

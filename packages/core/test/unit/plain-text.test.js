@@ -1,7 +1,7 @@
 // @ts-check
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { markdownToPlainLine } from '../../src/dsh/plain-text.js'
+import { markdownToPlainLine } from '../../src/content/plain-text.js'
 
 test('去掉行首的块级标记，换行合成一个空格', () => {
   // 用户真机上看到的：首页最近列表里出现「## ✅ 电脑端插件」

@@ -30,6 +30,8 @@ packages/core/
 │   ├── storage.js        # 调用方指定目录下的状态文件：原子写入、POSIX 0700/0600、损坏时报错
 │   ├── directories.js    # 创建／导入项目的有限目录操作（ADR 0013）
 │   ├── listen-error.js   # 端口监听失败时给用户看的错误
+│   ├── content/          # 消息内容的公共规则（DSH 插件和 host 共用）：plain-text.js（Markdown → 一行纯文字）、
+│   │                     #   clip.js（工具输入输出的截断、命令输出保留开头和末尾）、images.js（App 发来的图片的校验、读出宽高）
 │   ├── tls/
 │   │   ├── der.js        # 最小 DER 编码器（只够生成一种证书）
 │   │   ├── certificate.js# 自签名证书签发、续期判断、SPKI 指纹

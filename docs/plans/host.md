@@ -1,6 +1,6 @@
 # 线 B：独立常驻程序 host（ADR 0017）
 
-> 状态：用户已确认（2026-11-30），B1 进行中。依据：[ADR 0017](../decisions/0017-standalone-host-multi-agent.md)、[Claude Code 的 ACP 实测](../research/claude-code-acp.md)、[Antigravity 的 ACP 实测](../research/antigravity-acp.md)、`protocol.md` 第 4 节「多个 agent」。
+> 状态：B1 已完成并合并（2026-11-30）；B2、B3 方案已确认，B2 进行中。依据：[ADR 0017](../decisions/0017-standalone-host-multi-agent.md)、[Claude Code 的 ACP 实测](../research/claude-code-acp.md)、[Antigravity 的 ACP 实测](../research/antigravity-acp.md)、`protocol.md` 第 4 节「多个 agent」。
 
 ## 1. 目标和分步
 
@@ -12,7 +12,7 @@
 | B2 | 开机自启（systemd 用户服务、Windows 计划任务）、安装说明、兼容性检测（锁定 agent 版本）、Windows 上实测 | 用户在 Windows 上装好，手机配对 |
 | B3 | App：按 `agents` 和 `capabilities` 显示功能、新建任务时选 agent、`choices`（以后都允许）、`readOnly`、`AGENT_*` 错误；DSH 插件补上 `agents` 和会话的 `agent` | App 测试 + 真机走一遍 |
 
-B1 做完时现有的 App 就能连 host 用（旧 App 只认识一个 agent，用默认 agent；能力表不认识，B1 让 host 对旧 App 不提供的功能返回 `501`，App 当成普通错误）。B3 之后才有完整体验。
+**更正（2026-11-30）**：现有的 App 读 `/v1/info` 时要求有 `dsh` 字段，host 没有，所以**现有 App 连不上 host**，要等 B3。
 
 这份方案只细化 B1，B2、B3 开始前各自再给方案。
 
@@ -131,3 +131,52 @@ ACP 只在 `session/new`、`session/load`、`session/resume` 的结果里给出 
 - **实测发现**：Claude Code 的提问表单按约定把问题放在 `message`（多题时在字段的 `description`），字段的 `title` 是简短的标题；Antigravity 把问题放在 `title`，`message` 是固定的英文。默认按约定处理，Antigravity 在配置里写 `questionInTitle: true`。`/v1/info` 里 Claude Code 的 `version` 是适配器的版本（0.113.0），不是 Claude Code 的版本。
 - **没做、留给后面**：`compatible` 目前一律为 `null`，版本范围和兼容性检测在 B2；开机自启、Windows 实测在 B2；App 按能力显示、选 agent、`allow-always`、思考强度的界面在 B3。会话的「插话」（`steer`）和「另开对话」（`fork`）B1 返回 501。
 - **依赖的大小**：`@anthropic-ai/claude-agent-sdk` 按平台带一份 Claude Code 二进制（Linux 版解压后约 400 MB），`npm install` 会下载它。适配器默认用这份二进制；配置的 `env` 里写 `CLAUDE_CODE_EXECUTABLE` 可以改用本机装的 `claude`。
+
+## 10. B2 方案：安装、开机自启、Windows
+
+B3 要在手机上试，host 得先在你的电脑上跑起来，所以先做 B2。
+
+**安装包**：和插件一样打成一个 npm 格式的安装包 `kite-host-<版本>.tgz`（`npm run pack`），里面带上 `@kite/core` 和 `ws`；Claude Code 的适配器作为普通依赖，安装时联网下载（带 Claude Code 二进制，约 400 MB）。安装：`npm install -g <安装包的完整路径>`，之后命令行里有 `kite-host`。需要 Node ≥ 20。
+
+**命令**：
+- `kite-host`：前台运行（现在的行为）。
+- `kite-host service install | uninstall | status`：开机自启。
+  - Linux：写 `~/.config/systemd/user/kite-host.service`，`systemctl --user enable --now`；提示用户如需未登录时也运行，执行 `loginctl enable-linger`（不自动执行）。
+  - Windows：用计划任务「登录时运行」（`schtasks`，当前用户，不需要管理员），通过一个隐藏窗口的启动脚本运行，不弹黑框。
+- `kite-host config`：打印配置文件和数据目录的位置，方便手动编辑。
+- 后台运行时日志写到数据目录的 `kite-host.log`（超过 5 MB 时轮换一份），不含 token、配对码、agent 的输出。
+
+**兼容性**：`host/src/versions.js` 写明支持的 `agy` 和 Claude Code 适配器的版本范围，`/v1/info` 的 `compatible` 按它给出（读不到版本时 `null`），配对页上不在范围内时显示提示。适配器的版本锁在 package.json，`agy` 由用户自己升级，所以主要防的是 `agy` 升级后不兼容。
+
+**Windows**：CI 的 Windows runner 已经跑 host 的整体测试（假 agent）。B2 再在 CI 上加一项：用打出来的安装包 `npm install -g`、`kite-host` 启动、`/v1/info` 正常、`service install/uninstall`（Windows 计划任务和 Linux 的单元文件生成，Linux 上不真的 enable）。真实的 `agy`、Claude Code 在 Windows 上要你来试，清单写在 `plans/host-device-verification.md`（安装 → 配对页 → 冒烟脚本 → 开机自启）。
+
+## 11. B3 方案：App 接 host
+
+**协议层（`data/api/`）**
+- `PluginInfo.dsh` 改成可选；读 `agents`，没有时按协议合成 `{ id: dsh, name: DeepSeek Harness, 能力全有、thinkingLevels 除外 }`。
+- 会话摘要加 `agent`、`thinkingLevel`、`readOnly`；审批加 `choices`；回答审批改成 `decision` 三选一（现在是 `allow: Boolean`）。
+- `models`、`permissionPresets` 带 `?agent=`；新增 `thinkingLevels`、`setThinkingLevel`；`createSession` 带 `agent`。
+- 错误码加 `AGENT_UNAVAILABLE`、`AGENT_ERROR`、`AGENT_INCOMPATIBLE`、`NOT_SUPPORTED`、`SESSION_READ_ONLY`，和 `DSH_*` 一样处理，提示改成不写死 DSH。
+- `DSH_INCOMPATIBLE` 那套「版本不兼容」的判断扩展到每个 agent：某个 agent 不兼容只影响它，不让整台电脑离线。
+
+**界面**（按 `docs/design/ui-redesign/` 的风格，需要你确认的放在第 12 节）
+- 新建任务：电脑有多个 agent 时，在输入框上方选 agent，记住每台电脑上次选的。
+- 首页卡片、会话页顶栏：电脑有多个 agent 时显示 agent 名。
+- 会话页：按能力隐藏入口——没有 `fork` 不显示「从这里另开对话」，没有 `plan` 不显示计划条，没有 `usage` 不显示用量；没有 `steer` 时运行中发的消息走排队（现在一律插话，host 会回 501），气泡写「排队中」。
+- 输入框下面「模型 · 审批方式」后面加「思考强度」（有这项能力时）。
+- 审批：`choices` 里有 `allow-always` 时多一个「以后都允许」。
+- 只读会话：输入框换成一行说明（`readOnly.reason`）。
+- 文字里写死「DSH」「插件」的地方改成通用的说法（电脑、agent），DSH 插件连接时仍然写 DeepSeek Harness。
+
+**DSH 插件**：`/v1/info` 加 `agents: [{ id: dsh, … }]`（能力里 `thinkingLevels: false`），会话摘要加 `agent: dsh`。两端都做完后去掉 `protocol.md` 里的「待实现」。
+
+**测试**：JVM 测试覆盖新字段的解析（旧插件、DSH 插件、host 三种 `/v1/info`）、按能力隐藏、排队和插话的选择、审批三选一；界面测试覆盖选 agent、思考强度、「以后都允许」；`devServerTest` 照跑；新增一项对 host（假 agent）的集成测试，和 `devServerTest` 同样的方式。真机上连你电脑的 host 走一遍。
+
+## 12. 需要你决定的
+
+已确认（2026-11-30）：
+1. 选 agent：新建任务的输入框上方一排按钮，记住每台电脑上次选的。
+2. 「以后都允许」：点了先确认一次（「以后同类操作不再询问，确定吗？」），「允许」「拒绝」不变。
+3. 思考强度：输入框下面第三项，「模型 · 审批方式 · 思考强度」。
+
+顺序：先 B2（host 能装到你的电脑上），再 B3。

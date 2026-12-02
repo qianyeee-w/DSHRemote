@@ -1,6 +1,6 @@
 # 切换 agent：同一台电脑合并显示，首页按 agent 过滤
 
-> 状态：方案已确认（2026-12-02），按下面的步骤实现。依据：[ADR 0018](../decisions/0018-one-computer-several-pairings.md)。
+> 状态：方案已确认（2026-12-02），S1–S5 已完成（第 6 节），等真机验证。依据：[ADR 0018](../decisions/0018-one-computer-several-pairings.md)。
 
 ## 1. 起因和用户的决定
 
@@ -69,3 +69,15 @@ B3 之后，DSH、Claude Code、Antigravity 分在两层里切换：DSH 是一�
 - 不改协议，不改插件和 host。
 - 合并只记在这台手机上，不同步。
 - 不做跨电脑（真正不同的两台电脑）的「全部」。
+
+## 6. 结果（2026-12-02）
+
+S1–S5 完成，S4 和 S5 的代码分不开，合在一个提交里。
+
+- **数据**：`Host.group`、`data/host/Machine.kt`（`Machine`、`machinesOf`、`mergeCandidate`）、`HostRepository.merge/split`。
+- **电脑页面**：`HostListViewModel.machines`（`MachineRow`）；「电脑与设置」里合并的电脑下面缩进列出电脑端；单台电脑页的「合并显示」（合并到另一台、拆开、改名改领头那次配对）；配对成功页的合并提示（`PairingStep.Done.mergeWith`，重新配对不问）。
+- **首页**：`ui/sessions/HomeMachine.kt`（`HomeSession`、`AgentKey`、`AgentChoice`、`AgentTab`、`projectPathKey`）；`SessionListViewModel` 按 `hostId` 所在的电脑取几条连接，内容由纯函数 `machineHomeState` 算出；`ProjectIndex` 按路径合组；`MachineCatalog` 每条连接一个项目目录；`RoutingAttentionResponder` 按事项 id 找连接。`AgentRow.kt` 是顶栏下面的按钮行。
+- **新任务**：`NewTaskFlow` 改为接 `NewTaskTargets`（几条连接上的 agent、各自的后端），旧的单连接构造函数保留；`resolveProject` 按路径找项目，找不到就 `POST /v1/workspaces`，失败时是 `CreateError.PROJECT`。上次用的 agent 记在领头那次配对下面，值是 `hostId/agentId`，旧值（只有 agentId）照常读。
+- **会话页顶栏**：`agent · 项目 · 经中继 · 电脑名`；只配对了一台电脑时不写电脑名，合并显示时总是写 agent。
+- **测试**：JVM 430 个（新增 `MachinesTest`、`MachineHomeTest`，`HostRepositoryTest`、`HostViewModelsTest`、`PairingViewModelTest` 补了合并的用例）、`lint ktlintCheck`、`assembleDebug` 通过；`androidTest` 编译通过，**没有连手机，没有跑**。`devServerTest` 没有跑（改动没有碰协议客户端，只给 `ConnectionManager` 加了一个读事件的方法）。
+- **真机验证**：清单在 [agent-switch-device-verification.md](agent-switch-device-verification.md)，等你做。

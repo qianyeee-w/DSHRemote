@@ -4,7 +4,7 @@
 
 > 给新加入的 agent：读完根目录的 `AGENTS.md` 后读这一份。它记录项目做到了哪里、我们怎么协作，以及开发中踩过的坑。每完成一个阶段或做出重要决定，都要更新这份文件。
 
-最后更新：2026-11-30（线 B：host B1–B3 完成，等真机验证；中继线 A 验收通过；中继 App 端 A3；中继电脑端 A2；中继服务端 A1；协议加入多 agent 和中继；抽出 packages/core；改名为 Kite；发布 v0.1.0；确定下一阶段：改名 Kite、中继、多 agent，ADR 0015–0017；rc.2 走查的问题修进 rc.3；新版界面第一批 A1–A7 和第二批 B1–B6 全部完成，第三批 C1 完成，下一项 C2（图片附件）；M3 进行中：T1–T5 完成，`v0.1.0-rc.1` 已发布；新增开发优先级建议）
+最后更新：2026-12-02（按 agent 切换：同一台电脑上的 DSH 和 host 合并显示，首页顶栏下面按 agent 切换，ADR 0018，等真机验证；线 B：host B1–B3 完成，等真机验证；中继线 A 验收通过；中继 App 端 A3；中继电脑端 A2；中继服务端 A1；协议加入多 agent 和中继；抽出 packages/core；改名为 Kite；发布 v0.1.0；确定下一阶段：改名 Kite、中继、多 agent，ADR 0015–0017；rc.2 走查的问题修进 rc.3；新版界面第一批 A1–A7 和第二批 B1–B6 全部完成，第三批 C1 完成，下一项 C2（图片附件）；M3 进行中：T1–T5 完成，`v0.1.0-rc.1` 已发布；新增开发优先级建议）
 
 ## 1. 进度
 
@@ -56,6 +56,8 @@
 **改名为 Kite（2026-11-29，ADR 0015）**：`v0.1.0` 之后的第一个改动，只做改名。applicationId 和 Kotlin 包名改为 `io.github.qianyeeew.kite`；插件名 `kite`，数据目录 `<DSH_HOME>/kite/`；配对链接 `kite://pair?…`；安装包 `kite-X.Y.Z.apk`、`kite-plugin-X.Y.Z.tgz`；Gradle 属性 `kite.version`，签名环境变量 `KITE_*`。**保留不变**：签名密钥的别名 `dshremote` 和默认目录 `~/dshremote-release-key`（改了要重新生成或修改密钥），GitHub Secrets 的名字，录制样本 `plugin/test/fixtures/`，0015 之前的 ADR、调研记录和旧计划（历史记录）。升级方式：手机卸载旧 App 装新 App，DSH 里卸载旧插件装新插件，重新配对一次。下面的历史记录仍使用旧名。
 
 **发布 v0.1.0（2026-11-29）**：用户在 rc.3 上走查完毕（Windows 官方 Desktop 场景 1–7 通过，不关闭电池优化锁屏也能收到通知，结果见 [`plans/m3-release-verification.md`](plans/m3-release-verification.md)），决定发布 `v0.1.0`。T6 只写了最小版：README 快速开始和 [`release.md`](release.md)（发版手册）；`user-guide.md` 和截图改名之后再写。发布后用户用 `v0.1.0` 覆盖安装 rc 版，配对保留。M3 清单还剩两项没勾：release 包和 debug 包同时安装（没有验证）、用户手册（改名后再写）。
+
+**按 agent 切换（2026-12-02，ADR 0018）**：用户觉得 B3 的切换方式不好看（DSH 要在左上角切电脑，Claude Code 和 Antigravity 在输入框上方用一排黑白胶囊切），在对比稿上选了方案 D2：同一台电脑上的 DSH 插件和 host **合并显示**成一台电脑，首页顶栏下面一行「全部 · DSH · Claude Code · Antigravity」按钮；默认「全部」、每次打开都回到「全部」；项目只在一边登记过时**自动登记**同一路径（用户决定）。只改 App，协议、插件、host 都不变；合并只记在手机上（`hosts.json` 的可选字段 `group`），每条连接仍然各认各的指纹和 token。方案、结果在 [`plans/agent-switch.md`](plans/agent-switch.md)，设计规格 7.15 和样稿 18。JVM 测试、lint、assembleDebug 通过，界面测试只编译过；等你按 [`plans/agent-switch-device-verification.md`](plans/agent-switch-device-verification.md) 在真机上走一遍。
 
 **线 B：host B1（2026-11-30，ADR 0017）**：方案在 [`plans/host.md`](plans/host.md)（B1 host + 通用 ACP 适配器，B2 开机自启和 Windows，B3 App）。先实测了 `agy acp`（[调研](research/antigravity-acp.md)）和「一个 agent 进程托管多个会话」（两种 agent 都可以）。用户的决定：只列 host 自己建的会话；Claude Code 的 ACP 适配器作为依赖锁定版本；思考强度 B1 就做（`protocol.md` 新增「思考强度」）。B1 完成：`host/`（说明见 `host/AGENTS.md`），`security.md` 新增「host」一节；测试和真实 agent 冒烟结果见方案第 9 节。B2（安装包、开机自启、兼容性）和 B3（App 接 host、插件补 `agents`）也已完成（方案第 13 节），等你在 Windows 和手机上按 [`plans/host-device-verification.md`](plans/host-device-verification.md) 验证。
 
@@ -175,6 +177,9 @@ DSH 接口的细节都记录在 `docs/research/dsh-session-api.md` 第 5 节（5
   - Compose UI Test 默认带的 Espresso 3.5 在 Android 15 以上的系统中调用已经删除的 `InputManager.getInstance`，所有界面测试都会失败。`libs.versions.toml` 中显式指定了 Espresso 3.7.0。界面测试还要求手机**解锁**，否则报 `No compose hierarchies found`。`connectedDebugAndroidTest` 跑完默认会卸载 App，手机上的配对随之丢失（电脑上留下一条用不了的设备记录）：要加 `-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true`。
   - 小米 Android 17 上，用户关闭本 App 的电池优化后，`specialUse` 前台服务在锁屏 1 小时、深度 Doze（`dumpsys deviceidle` 为 `IDLE`）时仍然在线，审批约 4 秒送达；关掉再打开 Wi-Fi 约 2 秒恢复。无线调试在锁屏后会断开、端口会变，这只影响 adb。
   - JUnit 4 的 `@BeforeClass` / `@Test` 方法必须返回 void：用 `runBlocking` 时写成 `runBlocking<Unit>`，否则最后一行有返回值时整个测试类报 `initializationError`。
+- **云端会话里构建 Android**（2026-12-02）：默认环境不放行 `dl.google.com`，装不了 Android SDK；用户建了只给 Kite 用的个人环境「Kite」放行它，SDK 装在 `~/android-sdk`（`ANDROID_HOME` 要指向它），用 `sdkmanager --licenses` 接受许可要先问用户。Maven Central 对并发下载会返回 `429`：第一次构建先 `./gradlew :app:checkDebugDuplicateClasses --max-workers=1` 把依赖下全，再跑完整检查；Gradle 的配置缓存会把下载失败也记住，删掉 `android/.gradle/configuration-cache` 再跑。
+- **`HostConnectionTest.subscriptionsAreRefCountedAndRoutedBySession` 在满负载时偶发失败**（收到 `Resync` 而不是 `Upsert`），单独跑通过。2026-12-02 跑完整套件时遇到一次，和当时的改动无关，还没查。
+- **首页的会话 key**（ADR 0018）：会话 id 只在一条连接里唯一，首页上的未读、草稿等按 `HomeSession.key`（`hostId/sessionId`）记；`hostId` 为空串时 key 就是会话 id，单连接的旧测试和旧函数因此不用改。界面上的测试标签仍然用会话 id。
 - **DSH 源码**：做接口相关的工作时，需要查看 DSH 的源码。仓库是 `https://github.com/deepseek-ai/deepseek-harness`，标签 `dsh-v0.2.2-rc.1`。可以克隆到项目外的目录中参考，不要放进本仓库。社区项目 dsh-Go 是 AGPL 许可证，**只能看接口名，不能复制代码**。
 
 ## 4. 测试命令速查

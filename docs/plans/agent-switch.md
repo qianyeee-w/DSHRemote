@@ -29,7 +29,7 @@ B3 之后，DSH、Claude Code、Antigravity 分在两层里切换：DSH 是一�
 
 **合并记在哪里**：`hosts.json` 的每台电脑加一个可选字段 `group`（App 内部的分组 id，不是秘密）。没有这个字段的旧文件照常读，按「没合并」处理，所以不提高文件版本（和 A3 加 `kind` 一样）。`Host.machineId = group ?: hostId`；`machineId` 相同的几台合成一台。
 
-- `data/host/Machines.kt`：`Machine(machineId, lead, members)`，`machinesOf(hosts)`。领头的是 `hostId == machineId` 的那台，没有时是列表里最早的一台；电脑名用领头的名字；电脑的顺序按领头在列表里的位置。
+- `data/host/Machine.kt`：`Machine(machineId, lead, members)`，`machinesOf(hosts)`。领头的是 `hostId == machineId` 的那台，没有时是列表里最早的一台；电脑名用领头的名字；电脑的顺序按领头在列表里的位置。
 - `HostRepository.merge(hostId, intoHostId)`：`hostId` 所在的整台电脑并到 `intoHostId` 所在的电脑（`group` 设成后者的 `machineId`）。`split(machineId)`：这台电脑的所有程序 `group` 清空。删除领头的那台时，其余几台仍然合在一起（`group` 指向已删的 id 没关系）。
 - `mergeCandidate(hosts, newHost)`：局域网地址里有相同 IP（端口不同）、还没合在一起的另一台电脑。
 - `Settings.lastHostId` 仍记一个 hostId，首页显示它所在的那台电脑；切换电脑时记领头的 hostId。

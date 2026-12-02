@@ -133,6 +133,33 @@ class HostRepository internal constructor(
         }
     }
 
+    /**
+     * 合并显示（ADR 0018）：[hostId] 所在的整台电脑并到 [intoHostId] 所在的电脑。只改显示，不改凭据和地址。
+     * 两者已经在同一台电脑里时什么也不做；有一台不存在时抛出 IllegalArgumentException。
+     */
+    suspend fun merge(
+        hostId: String,
+        intoHostId: String,
+    ) {
+        store.updateData { file ->
+            val from = file.hosts.firstOrNull { it.hostId == hostId }
+            val into = file.hosts.firstOrNull { it.hostId == intoHostId }
+            require(from != null && into != null) { "主机不存在" }
+            val fromMachine = from.machineId
+            val target = into.machineId
+            if (fromMachine == target) return@updateData file
+            file.copy(hosts = file.hosts.map { if (it.machineId == fromMachine) it.copy(group = target) else it })
+        }
+    }
+
+    /** 拆开显示：[machineId] 这台电脑里的每次配对各自显示成一台。 */
+    suspend fun split(machineId: String) {
+        store.updateData { file ->
+            if (file.hosts.none { it.group != null && it.machineId == machineId }) return@updateData file
+            file.copy(hosts = file.hosts.map { if (it.machineId == machineId) it.copy(group = null) else it })
+        }
+    }
+
     /** 删除本地记录（调用 `DELETE /v1/me` 由界面层负责，见 m2-android.md 3.2）。 */
     suspend fun remove(hostId: String) {
         store.updateData { file -> file.copy(hosts = file.hosts.filterNot { it.hostId == hostId }) }
@@ -170,6 +197,7 @@ class HostRepository internal constructor(
             lastGoodAddress = stored.lastGoodAddress?.toAddressOrNull()?.takeIf { it in addresses },
             deviceId = stored.deviceId,
             credentials = open(stored),
+            group = stored.group,
         )
     }
 
@@ -234,7 +262,14 @@ internal data class StoredHost(
     val deviceId: String,
     /** [SecretPayload] 的 JSON 经 [SecretBox] 加密后的 base64。 */
     val secret: String,
-)
+    /**
+     * 合并显示的分组（ADR 0018，后来加的）：旧文件里没有，按没合并处理，所以不用提高 [HostsFile.version]。
+     * 为 null 时不写进文件。
+     */
+    val group: String? = null,
+) {
+    val machineId: String get() = group ?: hostId
+}
 
 /**
  * 保存的地址。[kind] 是后来加的（A3）：旧文件里没有这个字段，按局域网处理，所以不用提高 [HostsFile.version]。

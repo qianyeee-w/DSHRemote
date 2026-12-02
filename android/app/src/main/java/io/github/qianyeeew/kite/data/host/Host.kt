@@ -23,7 +23,15 @@ data class Host(
     /** 插件分配的设备 id（`d_...`），不是秘密。 */
     val deviceId: String,
     val credentials: Credentials?,
+    /**
+     * 合并显示（ADR 0018）：[machineId] 相同的几次配对在 App 里显示成一台电脑。null 表示没有合并。
+     * 只记在这台手机上，不是信任的依据：每次配对仍然各认各的指纹和 token。
+     */
+    val group: String? = null,
 ) {
+    /** 这次配对显示在哪台电脑下面：合并了是分组 id，否则是自己的 [hostId]。 */
+    val machineId: String get() = group ?: hostId
+
     /** 用户可以编辑的地址（直接连到电脑）。 */
     val lanAddresses: List<HostAddress> get() = addresses.filter { it.kind == AddressKind.LAN }
 

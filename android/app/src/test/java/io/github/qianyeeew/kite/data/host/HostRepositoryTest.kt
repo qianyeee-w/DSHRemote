@@ -234,6 +234,63 @@ class HostRepositoryTest {
         }
 
     @Test
+    fun mergesAndSplitsWithoutTouchingCredentials() =
+        runBlocking {
+            val repo = open()
+            val dsh = repo.add("工作电脑", address, "d_a", credentials)
+            val host = repo.add("MY-PC", HostAddress("192.168.3.26", 3191), "d_b", otherCredentials)
+            val other = repo.add("家里", HostAddress("10.0.0.2", 3190), "d_c", credentials)
+            assertNull("没合并时不写分组", repo.get(dsh.hostId)!!.group)
+            assertFalse("没合并时文件里没有 group", file.readText().contains("\"group\""))
+
+            repo.merge(host.hostId, dsh.hostId)
+            val merged = repo.hosts.first()
+            assertEquals(dsh.hostId, merged.first { it.hostId == host.hostId }.machineId)
+            assertEquals(dsh.hostId, merged.first { it.hostId == dsh.hostId }.machineId)
+            assertEquals(other.hostId, merged.first { it.hostId == other.hostId }.machineId)
+            // 只改显示：名字、凭据、地址都不变
+            assertEquals("MY-PC", merged.first { it.hostId == host.hostId }.name)
+            assertEquals(otherCredentials, merged.first { it.hostId == host.hostId }.credentials)
+            repo.merge(host.hostId, dsh.hostId)
+            assertEquals(merged, repo.hosts.first())
+
+            // 合并的电脑整台并到另一台
+            repo.merge(other.hostId, host.hostId)
+            assertEquals(
+                setOf(dsh.hostId),
+                repo.hosts
+                    .first()
+                    .map { it.machineId }
+                    .toSet(),
+            )
+
+            repo.split(dsh.hostId)
+            assertEquals(listOf(dsh.hostId, host.hostId, other.hostId), repo.hosts.first().map { it.machineId })
+            assertTrue(repo.hosts.first().all { it.group == null })
+            assertThrows { repo.merge("missing", dsh.hostId) }
+        }
+
+    @Test
+    fun groupSurvivesReopenAndRemovingTheLead() =
+        runBlocking {
+            val repo = open()
+            val a = repo.add("A", address, "d_a", credentials)
+            val b = repo.add("B", address, "d_b", otherCredentials)
+            val c = repo.add("C", address, "d_c", credentials)
+            repo.merge(b.hostId, a.hostId)
+            repo.merge(c.hostId, a.hostId)
+            closeAll()
+            val reopened = open(reuseFile = true)
+            assertEquals(listOf(a.hostId, a.hostId, a.hostId), reopened.hosts.first().map { it.machineId })
+            // 删掉领头的那台，其余两台仍然合在一起
+            reopened.remove(a.hostId)
+            val left = reopened.hosts.first()
+            assertEquals(listOf(b.hostId, c.hostId), left.map { it.hostId })
+            assertEquals(1, machinesOf(left).size)
+            assertEquals("B", machinesOf(left).single().name)
+        }
+
+    @Test
     fun replacesCredentialsOnRepair() =
         runBlocking {
             val repo = open()

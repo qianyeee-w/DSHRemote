@@ -112,13 +112,14 @@ import kotlinx.coroutines.flow.first
 class SessionListNavigation(
     /** 不为 null 时显示返回按钮（从别的页面进入一台电脑的会话列表）。首页没有返回。 */
     val onBack: (() -> Unit)?,
-    val onOpenSession: (sessionId: String) -> Unit,
-    val onOpenAttention: (attentionId: String) -> Unit,
+    /** 打开会话；[hostId] 是会话所在的那条连接（合并显示，ADR 0018）。 */
+    val onOpenSession: (hostId: String, sessionId: String) -> Unit,
+    val onOpenAttention: (hostId: String, attentionId: String) -> Unit,
     val onManageHost: () -> Unit,
     /** 不为 null 时菜单中有「添加电脑」（首页）。 */
     val onAddHost: ((manual: Boolean) -> Unit)?,
-    val onRepair: (manual: Boolean) -> Unit,
-    val onRetry: () -> Unit,
+    val onRepair: (hostId: String, manual: Boolean) -> Unit,
+    val onRetry: (hostId: String) -> Unit,
     val onOpenSettings: () -> Unit = {},
     /** 列表最上方的提示（例如后台运行的引导）。 */
     val hint: (@Composable () -> Unit)? = null,
@@ -128,7 +129,7 @@ class SessionListNavigation(
     /** 电脑菜单里点了有问题的电脑：进它的详情页（设计规格 7.7）。 */
     val onOpenHostDetail: (hostId: String) -> Unit = {},
     /** 新任务已经开始（会话已创建）：把没完成的步骤交给会话页，然后进入会话。 */
-    val onTaskStarted: (StartedTask) -> Unit = { onOpenSession(it.sessionId) },
+    val onTaskStarted: (StartedTask) -> Unit = { onOpenSession(it.hostId, it.sessionId) },
 )
 
 @Composable
@@ -146,7 +147,7 @@ fun SessionListScreen(
     val online = state?.status is LinkStatus.Online
     LifecycleStartEffect(online) {
         if (online) {
-            viewModel.catalog.refresh()
+            viewModel.refreshCatalog()
             // 输入框下面常驻模型和审批方式，页面一打开就读
             viewModel.newTask.loadOptions()
         }
@@ -166,7 +167,7 @@ fun SessionListScreen(
             NewTaskActions(
                 onExpand = {
                     viewModel.newTask.loadOptions()
-                    viewModel.catalog.refresh()
+                    viewModel.refreshCatalog()
                 },
                 onChooseProject = viewModel.newTask::chooseProject,
                 onClearProject = viewModel.newTask::clearProject,
@@ -189,6 +190,7 @@ fun SessionListScreen(
         onDismissReconnect = viewModel::dismissReconnect,
         attentionNotice = attentionNotice,
         onDismissAttentionNotice = viewModel.attention::dismissNotice,
+        onFilter = viewModel::chooseFilter,
     )
     project?.let { selection ->
         ProjectPickerDialog(
@@ -222,8 +224,11 @@ fun SessionListContent(
     onDismissReconnect: () -> Unit = {},
     attentionNotice: Resolution? = null,
     onDismissAttentionNotice: () -> Unit = {},
+    /** 选了顶栏下面的 agent 按钮（null 是「全部」，设计规格 7.15）。 */
+    onFilter: (AgentKey?) -> Unit = {},
 ) {
-    var choosingRepair by remember { mutableStateOf(false) }
+    // 要重新配对的那条连接（合并显示时可能有几条）
+    var choosingRepair by remember { mutableStateOf<String?>(null) }
     // 电脑列表（设计规格 6.10）
     var panel by remember { mutableStateOf<HomePanel?>(null) }
     // 收起的组（按组的 key 记）
@@ -270,13 +275,19 @@ fun SessionListContent(
     }
     Scaffold(
         topBar = {
-            HomeTopBar(
-                state,
-                navigation,
-                open = panel == HomePanel.HOSTS,
-                onToggle = { panel = if (panel == HomePanel.HOSTS) null else HomePanel.HOSTS },
-            ) {
-                HomeMoreMenu(state.grouping, onGrouping, onProject, navigation.onOpenSettings)
+            Column {
+                HomeTopBar(
+                    state,
+                    navigation,
+                    open = panel == HomePanel.HOSTS,
+                    onToggle = { panel = if (panel == HomePanel.HOSTS) null else HomePanel.HOSTS },
+                ) {
+                    HomeMoreMenu(state.grouping, onGrouping, onProject, navigation.onOpenSettings)
+                }
+                // 顶栏下面一行 agent 按钮（设计规格 7.15）；电脑列表展开时和其余内容一起变淡
+                if (state.agentTabs.isNotEmpty()) {
+                    Covered(panel != null, uncover) { AgentRow(state.agentTabs, state.filter, onFilter) }
+                }
             }
         },
         bottomBar = {
@@ -288,7 +299,7 @@ fun SessionListContent(
                             expanded = true
                             newTaskActions.onExpand()
                         }
-                        NewTaskOptions(newTask, open = null, enabled = online, onOpen = { menu ->
+                        NewTaskOptions(newTask, open = null, enabled = online, choices = state.agentChoices, onOpen = { menu ->
                             startMenu = menu
                             expanded = true
                             newTaskActions.onExpand()
@@ -302,7 +313,6 @@ fun SessionListContent(
     ) { padding ->
         val sections = state.sections
         val now = serverNow(System.currentTimeMillis(), state.clockOffsetMillis)
-        val workspaces = remember(state.workspaces) { state.workspaces.associateBy { it.workspaceId } }
         // 面板展开时，除了面板和触发它的那一行，其余内容都盖一层页面底色，点了收起
         val covered = panel != null
         LazyColumn(
@@ -316,14 +326,15 @@ fun SessionListContent(
             navigation.hint?.let { hint ->
                 item(key = "hint") { Covered(covered, uncover, Modifier.padding(bottom = 12.dp)) { hint() } }
             }
-            if (!online) {
-                item(key = "status") {
+            // 每条不在线的连接一段；合并显示时写明是哪个电脑端（设计规格 7.15）
+            state.problems.forEach { problem ->
+                item(key = "status:${problem.hostId}") {
                     Covered(covered, uncover) {
                         StatusBanner(
-                            state.status,
-                            hasSessions = state.sessions.isNotEmpty(),
-                            navigation,
-                            onRepair = { choosingRepair = true },
+                            problem,
+                            hasSessions = state.sessions.any { it.hostId == problem.hostId },
+                            onRetry = { navigation.onRetry(problem.hostId) },
+                            onRepair = { choosingRepair = problem.hostId },
                         )
                     }
                 }
@@ -335,10 +346,10 @@ fun SessionListContent(
                             sections.active,
                             state.attentionUi,
                             now,
-                            enabled = online,
+                            online = state::online,
+                            labels = state.agentLabels,
                             attentionActions,
                             navigation,
-                            Modifier.alpha(if (online) 1f else STALE_ALPHA),
                         )
                     }
                 }
@@ -347,7 +358,7 @@ fun SessionListContent(
                 item(key = "reconnect") { Covered(covered, uncover) { ReconnectNotice(line) } }
             }
             if (sections.recent.isNotEmpty()) {
-                val groups = recentGroups(sections.recent, state.grouping, state.workspaces, sections.unread, now)
+                val groups = recentGroups(sections.recent, state.grouping, state.projects, sections.unread, now)
                 val allFolded = groups.all { it.key in folded }
                 item(key = "recent-heading") {
                     Covered(covered, uncover) {
@@ -372,27 +383,28 @@ fun SessionListContent(
                                 group.workspace?.takeIf { online }?.let { workspace ->
                                     {
                                         // 点加号：输入框提示「在 <项目> 工作区新建任务」，不弹键盘；点输入框再开始写
-                                        newTaskActions.onChooseProject(ProjectPick.Existing(workspace))
+                                        newTaskActions.onChooseProject(ProjectPick.Existing(workspace, group.workspaceHostId))
                                         newTaskActions.onExpand()
                                     }
                                 },
                         ) {
-                            group.sessions.forEach { session ->
+                            group.sessions.forEach { item ->
+                                val rowOnline = state.online(item.hostId)
                                 RecentRow(
-                                    session,
-                                    // 电脑有多个 agent 时，项目名后面写会话属于哪个 agent
+                                    item.session,
+                                    // 「全部」而且有几个 agent 时，项目名后面写会话属于哪个 agent（设计规格 7.15）
                                     project =
                                         listOfNotNull(
-                                            if (state.grouping == HomeGrouping.PROJECT) null else projectNameOf(session, workspaces),
-                                            agentLabel(state, session),
+                                            if (state.grouping == HomeGrouping.PROJECT) null else state.projects.nameOf(item),
+                                            state.agentLabels[item.key],
                                         ).joinToString(" · ").ifEmpty { null },
-                                    unread = session.sessionId in sections.unread,
-                                    draft = state.drafts[session.sessionId],
-                                    online = online,
+                                    unread = item.key in sections.unread,
+                                    draft = state.drafts[item.key],
+                                    online = rowOnline,
                                     now = now,
-                                    modifier = Modifier.alpha(if (online) 1f else STALE_ALPHA),
+                                    modifier = Modifier.alpha(if (rowOnline) 1f else STALE_ALPHA),
                                     horizontalPadding = 16.dp,
-                                ) { navigation.onOpenSession(session.sessionId) }
+                                ) { navigation.onOpenSession(item.hostId, item.sessionId) }
                             }
                         }
                     }
@@ -426,7 +438,7 @@ fun SessionListContent(
                     online = online,
                     actions = newTaskActions,
                     startMenu = startMenu,
-                    agents = state.agents,
+                    agentChoices = state.agentChoices,
                     modifier =
                         Modifier
                             .align(Alignment.BottomCenter)
@@ -436,14 +448,14 @@ fun SessionListContent(
             }
         }
     }
-    if (choosingRepair) {
+    choosingRepair?.let { hostId ->
         PairMethodDialog(
             title = stringResource(R.string.repair_method_title),
             onChoose = { manual ->
-                choosingRepair = false
-                navigation.onRepair(manual)
+                choosingRepair = null
+                navigation.onRepair(hostId, manual)
             },
-            onDismiss = { choosingRepair = false },
+            onDismiss = { choosingRepair = null },
         )
     }
 }
@@ -700,7 +712,7 @@ private fun GroupCard(
                 if (folded) {
                     group.sessions.firstOrNull()?.let { latest ->
                         Text(
-                            sessionTitleText(latest.title),
+                            sessionTitleText(latest.session.title),
                             style = MaterialTheme.typography.labelMedium,
                             color = colors.textSecondary,
                             maxLines = 1,
@@ -779,18 +791,25 @@ private fun HostPanel(
     }
 }
 
-/** 不在线时显示连接状态和对应的操作。状态正常时不显示（设计原则 2）。 */
+/**
+ * 一条连接不在线时显示它的状态和对应的操作。状态正常时不显示（设计原则 2）。合并显示时前面写是哪个电脑端（设计规格 7.15）。
+ */
 @Composable
 private fun StatusBanner(
-    status: LinkStatus,
+    problem: LinkProblem,
     hasSessions: Boolean,
-    navigation: SessionListNavigation,
+    onRetry: () -> Unit,
     onRepair: () -> Unit,
 ) {
     val colors = DesignTheme.colors
-    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).testTag("home-status"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val status = problem.status
+    Column(
+        Modifier.fillMaxWidth().padding(bottom = 12.dp).testTag("home-status"),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val detail = statusDetail(status)
         Text(
-            statusDetail(status),
+            problem.label?.let { stringResource(R.string.home_status_of, it, detail) } ?: detail,
             style = MaterialTheme.typography.bodySmall,
             color = if (status.needsAttention) colors.danger else colors.textSecondary,
         )
@@ -800,7 +819,7 @@ private fun StatusBanner(
         if (status.offersRepair) {
             PillButton(stringResource(R.string.host_repair), onRepair, primary = true)
         } else if (status.offersRetry) {
-            PillButton(stringResource(R.string.host_retry), navigation.onRetry)
+            PillButton(stringResource(R.string.host_retry), onRetry)
         }
     }
 }
@@ -811,13 +830,15 @@ private fun ActiveCard(
     items: List<ActiveItem>,
     attentionUi: Map<String, AttentionUi>,
     now: Long,
-    enabled: Boolean,
+    /** 这条连接现在连着：没连着的行变淡，按钮不能点。 */
+    online: (hostId: String) -> Boolean,
+    /** 「全部」时每个会话写的 agent 名（设计规格 7.15），按 [HomeSession.key]。 */
+    labels: Map<String, String>,
     actions: AttentionCardActions,
     navigation: SessionListNavigation,
-    modifier: Modifier,
 ) {
     Column(
-        modifier
+        Modifier
             .fillMaxWidth()
             .padding(bottom = 14.dp)
             .designPanel(RoundedCornerShape(20.dp))
@@ -826,18 +847,23 @@ private fun ActiveCard(
     ) {
         items.forEachIndexed { index, item ->
             if (index > 0) DesignDivider()
+            val enabled = online(item.hostId)
+            val faded = Modifier.alpha(if (enabled) 1f else STALE_ALPHA)
             when (item) {
-                is ActiveItem.Waiting ->
+                is ActiveItem.Waiting -> {
+                    val time = relativeTime(item.session.session.updatedAt, now)
                     AttentionRow(
-                        title = sessionTitleText(item.session.title),
-                        time = relativeTime(item.session.updatedAt, now),
+                        title = sessionTitleText(item.session.session.title),
+                        time = labels[item.session.key]?.let { stringResource(R.string.home_agent_time, it, time) } ?: time,
                         attention = item.attention,
                         ui = item.attention?.let { attentionUi[it.attentionId] } ?: AttentionUi(),
                         enabled = enabled,
                         actions = actions,
                         tag = item.key,
-                        onOpen = { navigation.onOpenSession(item.session.sessionId) },
+                        modifier = faded,
+                        onOpen = { navigation.onOpenSession(item.hostId, item.session.sessionId) },
                     )
+                }
                 is ActiveItem.Orphan ->
                     AttentionRow(
                         title = orphanTitle(item.attention),
@@ -847,9 +873,13 @@ private fun ActiveCard(
                         enabled = enabled,
                         actions = actions,
                         tag = item.key,
-                        onOpen = { navigation.onOpenAttention(item.attention.attentionId) },
+                        modifier = faded,
+                        onOpen = { navigation.onOpenAttention(item.hostId, item.attention.attentionId) },
                     )
-                is ActiveItem.Running -> RunningRow(item.session, item.key) { navigation.onOpenSession(item.session.sessionId) }
+                is ActiveItem.Running ->
+                    RunningRow(item.session.session, labels[item.session.key], item.key, faded) {
+                        navigation.onOpenSession(item.hostId, item.session.sessionId)
+                    }
             }
         }
     }
@@ -878,11 +908,12 @@ private fun AttentionRow(
     enabled: Boolean,
     actions: AttentionCardActions,
     tag: String,
+    modifier: Modifier = Modifier,
     onOpen: () -> Unit,
 ) {
     val colors = DesignTheme.colors
     val busy = ui.submitting || !enabled
-    Column(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp).testTag(tag)) {
+    Column(modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp).testTag(tag)) {
         TitleLine(title, time, StatusMark.WAITING, onOpen)
         val approval = attention?.approval
         val question = attention?.question
@@ -1002,21 +1033,26 @@ private fun AttentionRow(
     }
 }
 
-/** 运行中的一行：转圈标记、会话名；第二行是在做什么（会话摘要里还没有当前步骤，先写「运行中」）。 */
+/**
+ * 运行中的一行：转圈标记、会话名，右边是 agent 名（[agent]，「全部」时才有，设计规格 7.15）；
+ * 第二行是在做什么（会话摘要里还没有当前步骤，先写「运行中」）。
+ */
 @Composable
 private fun RunningRow(
     session: SessionSummary,
+    agent: String?,
     tag: String,
+    modifier: Modifier,
     onOpen: () -> Unit,
 ) {
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onOpen)
             .padding(vertical = 14.dp)
             .testTag(tag),
     ) {
-        TitleLine(sessionTitleText(session.title), null, StatusMark.RUNNING, onOpen = null)
+        TitleLine(sessionTitleText(session.title), agent, StatusMark.RUNNING, onOpen = null)
         Text(
             stringResource(R.string.home_running),
             style = MaterialTheme.typography.bodySmall,
@@ -1230,12 +1266,3 @@ private const val STALE_ALPHA = 0.6f
 
 /** 输入框展开时盖在首页上的那层页面底色（设计规格第 3 节：60%–78%）。 */
 private const val SCRIM_ALPHA = 0.78f
-
-/** 电脑有多个 agent 时，会话属于哪个 agent 的名字；只有一个时为 null（不写）。 */
-internal fun agentLabel(
-    state: SessionListState,
-    session: SessionSummary,
-): String? =
-    state.agents.takeIf { it.size > 1 }?.let { agents ->
-        agents.firstOrNull { it.id == session.agent }?.name ?: agents.first().name
-    }

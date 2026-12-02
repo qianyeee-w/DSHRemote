@@ -98,11 +98,18 @@ class ChatContentUiTest {
     }
 
     @Test
-    fun topBarShowsComputerProjectAndApprovalMode() {
+    fun topBarShowsAgentProjectComputerAndApprovalMode() {
         val base = onlineChatState()
-        render(base.copy(session = base.session?.copy(permissionPreset = "workspace-write"), hostName = "工作电脑", projectName = "Kite"))
-        // 审批方式是单独可点的一段（点了打开审批方式的面板）
-        compose.onNodeWithTag(TOP_BAR_SUBTITLE_TAG).assertTextEquals("工作电脑 · Kite · ")
+        render(
+            base.copy(
+                session = base.session?.copy(permissionPreset = "workspace-write"),
+                hostName = "工作电脑",
+                projectName = "Kite",
+                agentName = "Claude Code",
+            ),
+        )
+        // agent 打头，电脑名放在后面（设计规格 7.15）；审批方式是单独可点的一段（点了打开审批方式的面板）
+        compose.onNodeWithTag(TOP_BAR_SUBTITLE_TAG).assertTextEquals("Claude Code · Kite · 工作电脑 · ")
         compose
             .onNodeWithTag(TOP_BAR_SUBTITLE_ACTION_TAG)
             .assertTextEquals(context.getString(R.string.design_permission_workspace))

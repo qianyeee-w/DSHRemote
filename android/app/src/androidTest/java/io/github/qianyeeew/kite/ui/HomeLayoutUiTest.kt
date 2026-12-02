@@ -34,6 +34,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.qianyeeew.kite.R
+import io.github.qianyeeew.kite.data.api.AgentInfo
 import io.github.qianyeeew.kite.data.api.Approval
 import io.github.qianyeeew.kite.data.api.ApprovalDecision
 import io.github.qianyeeew.kite.data.api.Attention
@@ -58,8 +59,13 @@ import io.github.qianyeeew.kite.ui.common.COVER_TAG
 import io.github.qianyeeew.kite.ui.common.KEYBOARD_PANEL_TAG
 import io.github.qianyeeew.kite.ui.hosts.HostRow
 import io.github.qianyeeew.kite.ui.hosts.MachineRow
+import io.github.qianyeeew.kite.ui.sessions.AgentChoice
+import io.github.qianyeeew.kite.ui.sessions.AgentKey
+import io.github.qianyeeew.kite.ui.sessions.AgentTab
 import io.github.qianyeeew.kite.ui.sessions.CreateError
 import io.github.qianyeeew.kite.ui.sessions.HomeGrouping
+import io.github.qianyeeew.kite.ui.sessions.HomeSession
+import io.github.qianyeeew.kite.ui.sessions.LinkProblem
 import io.github.qianyeeew.kite.ui.sessions.NewTaskActions
 import io.github.qianyeeew.kite.ui.sessions.NewTaskState
 import io.github.qianyeeew.kite.ui.sessions.ProjectMode
@@ -502,6 +508,43 @@ class HomeLayoutUiTest {
         compose.runOnIdle { assertEquals(listOf(ProjectMode.IMPORT, ProjectMode.CREATE), modes) }
     }
 
+    /**
+     * 按 agent 切换（设计规格 7.15）：顶栏下面「全部」加每个 agent，有事等你的 agent 上有圆点，点了按它过滤；
+     * 「全部」时输入框下面那一行第一项是 agent，输入框上方不再有一排胶囊。
+     */
+    @Test fun agentButtonsFilterTheHomeAndTheComposerPicksAnAgent() {
+        val dsh = AgentInfo("dsh", "DeepSeek Harness")
+        val claude = AgentInfo("claude", "Claude Code")
+        val tabs =
+            listOf(
+                AgentTab(AgentKey("h1", "dsh"), "DSH", waiting = true),
+                AgentTab(AgentKey("h2", "claude"), "Claude Code"),
+            )
+        val choices = listOf(AgentChoice(AgentKey("h1", "dsh"), dsh), AgentChoice(AgentKey("h2", "claude"), claude, siblings = 2))
+        val filters = mutableListOf<AgentKey?>()
+        render(
+            agentTabs = tabs,
+            agentChoices = choices,
+            onFilter = { filters += it },
+            newTask = { NewTaskState(target = AgentKey("h2", "claude"), agent = "claude") },
+        )
+        compose.onNodeWithTag("home-agent:all").assertIsSelected()
+        compose.onNodeWithTag("home-agent:h1/dsh:waiting", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("home-agent:h2/claude:waiting", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("home-agent:h2/claude").performClick()
+        compose.onNodeWithTag("home-agent:all").performClick()
+        compose.runOnIdle { assertEquals(listOf(AgentKey("h2", "claude"), null), filters) }
+        compose.onNodeWithTag("new-task-agent").assertIsDisplayed()
+        compose.onNodeWithTag("new-task-agents").assertDoesNotExist()
+    }
+
+    /** 只有一个 agent：不显示按钮行，输入框下面也没有 agent 一项。 */
+    @Test fun oneAgentShowsNoAgentButtons() {
+        render()
+        compose.onNodeWithTag("home-agents").assertDoesNotExist()
+        compose.onNodeWithTag("new-task-agent").assertDoesNotExist()
+    }
+
     /** 会话没能创建：留在首页，提示原因，写的字还在。 */
     @Test fun createFailureIsShownInTheComposer() {
         render(newTask = { NewTaskState(error = CreateError.OFFLINE) })
@@ -545,13 +588,17 @@ class HomeLayoutUiTest {
         onToggleUnread: () -> Unit = {},
         onDismissReconnect: () -> Unit = {},
         drafts: Map<String, String> = emptyMap(),
+        agentTabs: List<AgentTab> = emptyList(),
+        agentChoices: List<AgentChoice> = emptyList(),
+        filter: AgentKey? = null,
+        onFilter: (AgentKey?) -> Unit = {},
     ) {
         val attention = mapOf("waiting" to shell, "asking" to ask)
         val state =
             SessionListState(
                 hostName = "开发电脑",
                 status = if (offline) LinkStatus.Stopped else online,
-                sessions = sessions,
+                sessions = sessions.map { HomeSession("", it) },
                 sections =
                     homeSections(sessions, emptyList(), online = !offline, unread = unread, unreadOnly = unreadOnly) {
                         attention[it.sessionId]
@@ -561,6 +608,10 @@ class HomeLayoutUiTest {
                 hostId = "first",
                 reconnect = reconnect,
                 drafts = drafts,
+                agentTabs = agentTabs,
+                agentChoices = agentChoices,
+                filter = filter,
+                problems = if (offline) listOf(LinkProblem("", LinkStatus.Stopped)) else emptyList(),
             )
         compose.setContent {
             back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
@@ -575,11 +626,11 @@ class HomeLayoutUiTest {
                     navigation =
                         SessionListNavigation(
                             onBack = null,
-                            onOpenSession = onSession,
-                            onOpenAttention = {},
+                            onOpenSession = { _, id -> onSession(id) },
+                            onOpenAttention = { _, _ -> },
                             onManageHost = {},
                             onAddHost = {},
-                            onRepair = {},
+                            onRepair = { _, _ -> },
                             onRetry = {},
                             onOpenSettings = onSettings,
                             machines = hosts.map { MachineRow(it.hostId, it.name, listOf(it)) },
@@ -590,6 +641,7 @@ class HomeLayoutUiTest {
                     onGrouping = onGrouping,
                     onToggleUnread = onToggleUnread,
                     onDismissReconnect = onDismissReconnect,
+                    onFilter = onFilter,
                 )
             }
         }

@@ -38,6 +38,7 @@ import io.github.qianyeeew.kite.data.live.SessionEvent
 import io.github.qianyeeew.kite.ui.attention.AttentionHandler
 import io.github.qianyeeew.kite.ui.attention.AttentionResponder
 import io.github.qianyeeew.kite.ui.attention.AttentionUi
+import io.github.qianyeeew.kite.ui.sessions.shortAgentName
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -203,6 +204,8 @@ data class ChatState(
     val capabilities: AgentCapabilities = AgentCapabilities.UNKNOWN,
     /** 电脑有多个 agent 时，顶栏写会话属于哪个；只有一个时为 null。 */
     val agentName: String? = null,
+    /** 这条连接有几个 agent（决定顶栏写不写 agent 名）。 */
+    val multipleAgents: Boolean = false,
 ) {
     /** 只读会话（protocol.md 5.1）：不能发消息、停止和切换，输入框换成一行说明。 */
     val readOnly: ReadOnly? get() = session?.readOnly
@@ -340,7 +343,10 @@ class ChatViewModel(
     private val backend: ChatBackend,
     responder: AttentionResponder,
     resolvedEvents: Flow<LiveEvent.AttentionResolved>,
+    /** 顶栏第二行的电脑名：只配对了一台电脑时为 null，不写（设计规格 7.15）。 */
     hostName: Flow<String?> = flowOf(null),
+    /** 这台电脑合并显示了几个电脑端（ADR 0018）：即使这条连接只有一个 agent，也写出会话属于哪个 agent。 */
+    showAgent: Flow<Boolean> = flowOf(false),
     /** 首页开始新任务时没有完成的步骤（见 [ChatHandoff]）。 */
     handoff: ChatHandoff? = null,
     /** 这个会话存在本地的草稿（落地方案 B3）。 */
@@ -416,7 +422,7 @@ class ChatViewModel(
         val loadFailed: Boolean = false,
     )
 
-    private val names = combine(hostName, workspaces) { host, list -> host to list }
+    private val names = combine(hostName, workspaces, showAgent, ::Triple)
 
     /** 最近一次读到的用量。读失败时保留上一次的，不清空。 */
     private val usage = MutableStateFlow<SessionUsage?>(null)
@@ -441,10 +447,15 @@ class ChatViewModel(
                 turns = t.turns,
                 clockOffsetMillis = host?.clockOffsetMillis ?: 0,
                 capabilities = host?.capabilitiesOf(session) ?: AgentCapabilities.UNKNOWN,
-                agentName = host?.takeIf { it.multipleAgents }?.agentOf(session)?.name,
+                agentName = host?.agentOf(session)?.let(::shortAgentName),
+                multipleAgents = host?.multipleAgents == true,
             )
-        }.combine(names) { base, (name, projects) ->
-            base.copy(hostName = name, projectName = projectName(base.session, projects))
+        }.combine(names) { base, (name, projects, show) ->
+            base.copy(
+                hostName = name,
+                projectName = projectName(base.session, projects),
+                agentName = base.agentName?.takeIf { base.multipleAgents || show },
+            )
         }.combine(usage) { base, u -> base.copy(usage = u) }
             .combine(plan) { base, p -> base.copy(plan = p) }
             .combine(composer) { base, c ->

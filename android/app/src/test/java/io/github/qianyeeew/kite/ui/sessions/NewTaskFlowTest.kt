@@ -338,6 +338,15 @@ class NewTaskFlowTest {
 
         override suspend fun workspaces() = emptyList<Workspace>()
 
+        val registered = mutableListOf<String>()
+        var registerError: Exception? = null
+
+        override suspend fun registerWorkspace(path: String): Workspace {
+            registered += path
+            registerError?.let { throw it }
+            return Workspace("reg-${registered.size}", path.substringAfterLast('/'), path)
+        }
+
         override suspend fun create(
             workspaceId: String?,
             agent: String?,

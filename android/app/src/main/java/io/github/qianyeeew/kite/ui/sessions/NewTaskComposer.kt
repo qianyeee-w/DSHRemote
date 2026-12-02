@@ -7,9 +7,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -22,7 +20,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -53,7 +50,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.qianyeeew.kite.R
-import io.github.qianyeeew.kite.data.api.AgentInfo
 import io.github.qianyeeew.kite.data.api.ModelRef
 import io.github.qianyeeew.kite.data.api.OutgoingMessage
 import io.github.qianyeeew.kite.ui.DesignTheme
@@ -69,8 +65,6 @@ import io.github.qianyeeew.kite.ui.common.ComposerOptionDot
 import io.github.qianyeeew.kite.ui.common.ComposerOptionsRow
 import io.github.qianyeeew.kite.ui.common.KeyboardPanel
 import io.github.qianyeeew.kite.ui.common.LocalPanelDismiss
-import io.github.qianyeeew.kite.ui.common.PillButton
-import io.github.qianyeeew.kite.ui.common.PillSize
 import io.github.qianyeeew.kite.ui.common.StatusMark
 import io.github.qianyeeew.kite.ui.common.StatusMarker
 import io.github.qianyeeew.kite.ui.common.TuckUnderKeyboard
@@ -90,8 +84,8 @@ class NewTaskActions(
     val onClearProject: () -> Unit = {},
     val onChooseModel: (ModelRef) -> Unit = {},
     val onChoosePreset: (String) -> Unit = {},
-    /** 选了 agent（电脑有多个 agent 时，输入框上方那一排）。 */
-    val onChooseAgent: (String) -> Unit = {},
+    /** 选了 agent（「全部」时输入框下面那一行的第一项，设计规格 7.15）。 */
+    val onChooseAgent: (AgentKey) -> Unit = {},
     /** 开始任务；返回 false 表示没有开始。 */
     val onStart: (text: String, project: ProjectPick) -> Boolean = { _, _ -> false },
     /** 任务已经开始（会话已创建）：进入会话。 */
@@ -104,7 +98,7 @@ class NewTaskActions(
 )
 
 /** 输入框下面面板里打开的是哪一种选项。 */
-enum class NewTaskMenu { MODEL, PRESET }
+enum class NewTaskMenu { AGENT, MODEL, PRESET }
 
 /** 新任务输入框的占位文字：点过某个项目的加号时是「在 <项目> 工作区新建任务」，否则是「新任务」。 */
 @Composable
@@ -156,7 +150,10 @@ internal fun NewTaskBar(
     }
 }
 
-/** 输入框下面的「模型 · 审批方式」。还没读到列表时显示默认值，不能点。 */
+/**
+ * 输入框下面的「模型 · 审批方式」；首页选「全部」而且有几个 agent 时前面多一项 agent（[choices]，设计规格 7.15）。
+ * 还没读到列表时显示默认值，不能点。
+ */
 @Composable
 internal fun NewTaskOptions(
     state: NewTaskState,
@@ -164,8 +161,10 @@ internal fun NewTaskOptions(
     enabled: Boolean,
     onOpen: (NewTaskMenu) -> Unit,
     modifier: Modifier = Modifier,
+    choices: List<AgentChoice> = emptyList(),
 ) {
     val colors = DesignTheme.colors
+    val agent = choices.takeIf { it.size > 1 }?.let { list -> list.firstOrNull { it.key == state.target } ?: list.first() }
     val models = state.models
     val model = state.model ?: models?.default
     val preset = state.preset ?: state.presets?.default
@@ -175,6 +174,20 @@ internal fun NewTaskOptions(
         } ?: stringResource(R.string.design_choose_model)
     val presetName = permissionLabel(preset)
     ComposerOptionsRow(modifier.padding(top = 2.dp, bottom = 4.dp)) {
+        if (agent != null) {
+            val agentName = shortAgentName(agent.agent)
+            ComposerOption(
+                agentName,
+                stringResource(R.string.design_agent_value, agent.agent.name),
+                R.drawable.ic_dsh_agent,
+                if (open == NewTaskMenu.AGENT) colors.text else colors.textSecondary,
+                enabled = enabled && !state.starting,
+                open = open == NewTaskMenu.AGENT,
+                onClick = { onOpen(NewTaskMenu.AGENT) },
+                modifier = Modifier.testTag("new-task-agent"),
+            )
+            ComposerOptionDot()
+        }
         ComposerOption(
             modelName,
             stringResource(R.string.design_model_value, modelName),
@@ -219,8 +232,8 @@ internal fun NewTaskComposer(
     actions: NewTaskActions,
     modifier: Modifier = Modifier,
     startMenu: NewTaskMenu? = null,
-    /** 电脑接的 agent；有多个时输入框上方一排按钮选（用户的决定），记住每台电脑上次选的。 */
-    agents: List<AgentInfo> = emptyList(),
+    /** 「全部」时可以选的 agent（几条连接上的，设计规格 7.15）；输入框下面那一行的第一项，记住上次选的。 */
+    agentChoices: List<AgentChoice> = emptyList(),
 ) {
     val colors = DesignTheme.colors
     val focus = remember { FocusRequester() }
@@ -264,28 +277,6 @@ internal fun NewTaskComposer(
             if (uris.isNotEmpty()) actions.onAddImages(uris)
         }
     Column(modifier.fillMaxWidth().panelArea(LocalPanelDismiss.current).testTag("new-task")) {
-        if (agents.size > 1) {
-            Row(
-                Modifier
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 8.dp)
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .testTag("new-task-agents"),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                agents.forEach { agent ->
-                    PillButton(
-                        agent.name,
-                        { actions.onChooseAgent(agent.id) },
-                        Modifier.testTag("new-task-agent:${agent.id}"),
-                        primary = agent.id == state.agent,
-                        enabled = !state.starting,
-                        size = PillSize.COMPACT,
-                    )
-                }
-            }
-        }
         Column(
             Modifier
                 .padding(horizontal = 16.dp)
@@ -361,6 +352,7 @@ internal fun NewTaskComposer(
                         when (error) {
                             CreateError.OFFLINE -> R.string.new_session_offline
                             CreateError.DSH_UNAVAILABLE -> R.string.new_session_dsh_unavailable
+                            CreateError.PROJECT -> R.string.new_session_project
                             CreateError.NEEDS_PAIRING -> R.string.new_session_needs_pairing
                             CreateError.FAILED -> R.string.new_session_failed
                         },
@@ -373,12 +365,19 @@ internal fun NewTaskComposer(
         }
         // 键盘弹出时这一行藏在键盘后面，收键盘时跟着露出来
         TuckUnderKeyboard(exposed = menu != null) {
-            NewTaskOptions(state, menu, enabled = true, onOpen = toggle)
+            NewTaskOptions(state, menu, enabled = true, onOpen = toggle, choices = agentChoices)
         }
         val shown = menu ?: lastMenu
         KeyboardPanel(
             open = menu != null,
-            title = stringResource(if (shown == NewTaskMenu.MODEL) R.string.panel_models else R.string.panel_permissions),
+            title =
+                stringResource(
+                    when (shown) {
+                        NewTaskMenu.AGENT -> R.string.panel_agents
+                        NewTaskMenu.MODEL -> R.string.panel_models
+                        NewTaskMenu.PRESET -> R.string.panel_permissions
+                    },
+                ),
             // 点输入区外面：只收起面板，输入框留着
             onDismiss = {
                 menu = null
@@ -386,7 +385,21 @@ internal fun NewTaskComposer(
             },
         ) {
             val rowPadding = PaddingValues(horizontal = 12.dp)
-            if (shown == NewTaskMenu.MODEL) {
+            if (shown == NewTaskMenu.AGENT) {
+                val unreachable = stringResource(R.string.agent_unreachable)
+                agentChoices.forEach { option ->
+                    ChoiceRow(
+                        option.agent.name,
+                        // 连不上的电脑端上的 agent 列出来，但点不了（设计规格 7.15）
+                        { if (option.online) choose { actions.onChooseAgent(option.key) } },
+                        Modifier.testTag("new-task-agent:${option.key.hostId}/${option.key.agentId}"),
+                        selected = option.key == state.target,
+                        muted = !option.online,
+                        trailing = if (option.online) null else unreachable,
+                        contentPadding = rowPadding,
+                    )
+                }
+            } else if (shown == NewTaskMenu.MODEL) {
                 models?.models?.forEach { option ->
                     val ref = ModelRef(option.provider, option.model)
                     ChoiceRow(

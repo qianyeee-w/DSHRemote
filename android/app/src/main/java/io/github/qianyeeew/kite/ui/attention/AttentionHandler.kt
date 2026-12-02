@@ -41,6 +41,25 @@ class LiveAttentionResponder(
     ) = (connections.api(hostId) ?: throw OfflineException()).answer(attentionId, answer)
 }
 
+/**
+ * 合并显示（ADR 0018）：首页上的事项来自几条连接，按 [attentionId] 找到它所在的那条连接再回答。
+ * 找不到（事项已经没了、或者那条连接断了）时按不在线处理。
+ */
+class RoutingAttentionResponder(
+    private val connections: ConnectionManager,
+    /** 这台电脑的几条连接。 */
+    private val hostIds: () -> Collection<String>,
+) : AttentionResponder {
+    override suspend fun answer(
+        attentionId: String,
+        answer: AttentionAnswer,
+    ) {
+        val states = connections.states.value
+        val hostId = hostIds().firstOrNull { states[it]?.attention?.containsKey(attentionId) == true } ?: throw OfflineException()
+        LiveAttentionResponder(connections, hostId).answer(attentionId, answer)
+    }
+}
+
 /** 一个事项最后是怎么结束的。 */
 enum class Resolution {
     /** 这台手机的回答生效了。 */

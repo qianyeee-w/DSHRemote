@@ -29,6 +29,11 @@ import kotlinx.coroutines.launch
 sealed interface ProjectPick {
     data class Existing(
         val workspace: Workspace,
+        /**
+         * 这个项目是哪条连接上登记的（合并显示，ADR 0018）。null 表示默认的那条连接。新任务交给别的连接上的
+         * agent 时，按路径在那条连接上找同一个项目，找不到就先登记。
+         */
+        val hostId: String? = null,
     ) : ProjectPick
 
     /** 不指定项目，由 DSH 决定工作目录（用户确认保留这一项）。 */
@@ -42,6 +47,9 @@ enum class CreateError {
     /** 插件在运行，但 DSH 暂时不可用。 */
     DSH_UNAVAILABLE,
 
+    /** 项目没能在这个 agent 所在的电脑端登记（ADR 0018），会话没有创建。 */
+    PROJECT,
+
     /** token 已失效，需要重新配对。 */
     NEEDS_PAIRING,
 
@@ -52,15 +60,19 @@ enum class CreateError {
 data class StartedTask(
     val sessionId: String,
     val handoff: ChatHandoff?,
+    /** 会话在哪条连接上（合并显示时不一定是领头的那条）。空串是默认的那条。 */
+    val hostId: String = "",
 )
 
 data class NewTaskState(
     /** 用户在这次展开里选的项目；null 时用 [defaultProject]。 */
     val project: ProjectPick? = null,
-    /** 这次用哪个 agent（已经按「用户选的 → 上次用的 → 默认的」定下来）；电脑只有一个 agent 时为 null。 */
+    /** 这次用哪个 agent（已经按「首页选的 → 用户这次选的 → 上次用的 → 第一个在线的」定下来）；只有一个 agent 时为 null。 */
     val agent: String? = null,
+    /** 这次交给哪个 agent、走哪条连接（ADR 0018）。还不知道有哪些 agent 时为 null，走默认的连接。 */
+    val target: AgentKey? = null,
     /** [models]、[presets] 是哪个 agent 的列表。 */
-    val optionsAgent: String? = null,
+    val optionsAgent: AgentKey? = null,
     /** 这个 agent 收不收图片（能力表）；null 是旧电脑端，看模型列表。 */
     val agentImages: Boolean? = null,
     val models: ModelList? = null,
@@ -106,6 +118,63 @@ private fun firstOrNone(workspaces: List<Workspace>): ProjectPick =
 const val NO_PROJECT = ""
 
 /**
+ * 新任务能交给哪些 agent、各自走哪条连接（合并显示，ADR 0018）。
+ */
+interface NewTaskTargets {
+    /** 可选的 agent，按顺序。还没连上过的连接没有 agent。 */
+    fun choices(): List<AgentChoice>
+
+    /** 还不知道有哪些 agent 时（旧电脑端、还没连上）走哪条连接。 */
+    val defaultHostId: String
+
+    fun backend(hostId: String): SessionCreator
+
+    /** 首页选了某个 agent 按钮时固定交给它（设计规格 7.15）。 */
+    fun fixed(): AgentKey? = null
+
+    /** 上一次用的 agent。 */
+    fun lastAgent(): AgentKey?
+
+    suspend fun saveLastAgent(key: AgentKey)
+
+    /** 记下这条连接上次用的项目（[NO_PROJECT] 是不指定）。 */
+    suspend fun saveLastProject(
+        hostId: String,
+        value: String,
+    )
+
+    /** 这条连接上已知的项目（找同一路径的项目用）；不知道时为 null，要用的时候再读。 */
+    fun workspaces(hostId: String): List<Workspace>? = null
+}
+
+/** 只有一条连接（改动前的首页，和测试）。 */
+private class SingleHostTargets(
+    private val backend: SessionCreator,
+    private val saveProject: suspend (String) -> Unit,
+    private val agents: () -> List<AgentInfo>,
+    private val last: () -> String?,
+    private val saveAgent: suspend (String) -> Unit,
+) : NewTaskTargets {
+    override val defaultHostId: String = ""
+
+    override fun choices(): List<AgentChoice> {
+        val list = agents()
+        return list.map { AgentChoice(AgentKey(defaultHostId, it.id), it, online = true, siblings = list.size) }
+    }
+
+    override fun backend(hostId: String): SessionCreator = backend
+
+    override fun lastAgent(): AgentKey? = last()?.let { AgentKey(defaultHostId, it) }
+
+    override suspend fun saveLastAgent(key: AgentKey) = saveAgent(key.agentId)
+
+    override suspend fun saveLastProject(
+        hostId: String,
+        value: String,
+    ) = saveProject(value)
+}
+
+/**
  * 首页开始新任务（设计规格 7.6、落地方案 A5）。开始一个任务是三步，用的都是已有接口：
  * 1. 创建会话。失败时留在首页，文字保留，提示原因，可以再点发送。
  * 2. 模型或审批方式和默认不同时分别设置。失败时会话已经有了，不再重复创建：进入会话，文字放回输入框并提示。
@@ -115,39 +184,56 @@ const val NO_PROJECT = ""
  */
 class NewTaskFlow(
     private val scope: CoroutineScope,
-    private val backend: SessionCreator,
-    private val saveLastProject: suspend (String) -> Unit = {},
-    /** 这台电脑接的 agent（最近一次连接时读到的）。 */
-    private val agents: () -> List<AgentInfo> = { emptyList() },
-    /** 上一次用的 agent。 */
-    private val lastAgent: () -> String? = { null },
-    private val saveLastAgent: suspend (String) -> Unit = {},
+    private val targets: NewTaskTargets,
 ) {
+    /** 只有一条连接时（[agents] 是这台电脑接的 agent，最近一次连接时读到的）。 */
+    constructor(
+        scope: CoroutineScope,
+        backend: SessionCreator,
+        saveLastProject: suspend (String) -> Unit = {},
+        agents: () -> List<AgentInfo> = { emptyList() },
+        lastAgent: () -> String? = { null },
+        saveLastAgent: suspend (String) -> Unit = {},
+    ) : this(scope, SingleHostTargets(backend, saveLastProject, agents, lastAgent, saveLastAgent))
+
     private val mutable = MutableStateFlow(NewTaskState())
     val state: StateFlow<NewTaskState> = mutable.asStateFlow()
 
     /** 用户这次选的 agent（还没选时为 null）。 */
-    private var chosenAgent: String? = null
+    private var chosenAgent: AgentKey? = null
 
-    /** 这次用的 agent：用户选的 → 上次用的 → 默认的（第一个）。电脑只有一个 agent 时为 null（不发 agent 字段）。 */
-    private fun effectiveAgent(): AgentInfo? {
-        val list = agents()
-        if (list.size < 2) return null
-        return listOfNotNull(chosenAgent, lastAgent()).firstNotNullOfOrNull { id -> list.firstOrNull { it.id == id } } ?: list.first()
+    /**
+     * 这次用的 agent：首页选了某个 agent 时就是它；否则是用户这次选的 → 上次用的 → 第一个在线的 → 第一个。
+     * 还不知道有哪些 agent 时为 null（走默认的连接，不发 agent 字段）。
+     */
+    private fun effectiveChoice(): AgentChoice? {
+        val list = targets.choices()
+        targets.fixed()?.let { fixed -> list.firstOrNull { it.key == fixed }?.let { return it } }
+        return listOfNotNull(chosenAgent, targets.lastAgent()).firstNotNullOfOrNull { key -> list.firstOrNull { it.key == key } }
+            ?: list.firstOrNull { it.online }
+            ?: list.firstOrNull()
     }
+
+    /** 新建会话时带不带 agent 字段：连接上只有一个 agent 时不带。 */
+    private fun AgentChoice.agentField(): String? = agent.id.takeIf { siblings > 1 }
+
+    private fun hostOf(choice: AgentChoice?): String = choice?.key?.hostId ?: targets.defaultHostId
 
     /**
      * 展开时读取模型和审批方式的列表（默认值从这里来）。读不到不影响开始任务，只是不能改选。
      * 换了 agent 时丢掉旧的列表和选择，重新读。
      */
     fun loadOptions() {
-        val agent = effectiveAgent()
-        val caps = agent?.capabilities ?: agents().firstOrNull()?.capabilities
-        if (mutable.value.optionsAgent != agent?.id || mutable.value.agent != agent?.id) {
+        val choice = effectiveChoice()
+        val key = choice?.key
+        val shown = if (targets.choices().size > 1) choice?.agent?.id else null
+        val caps = choice?.agent?.capabilities
+        if (mutable.value.optionsAgent != key || mutable.value.target != key || mutable.value.agent != shown) {
             mutable.update {
                 it.copy(
-                    agent = agent?.id,
-                    optionsAgent = agent?.id,
+                    agent = shown,
+                    target = key,
+                    optionsAgent = key,
                     models = null,
                     presets = null,
                     model = null,
@@ -158,43 +244,40 @@ class NewTaskFlow(
         }
         mutable.update { it.copy(agentImages = caps?.images) }
         val current = mutable.value
-        val id = agent?.id
+        val backend = targets.backend(hostOf(choice))
+        val field = choice?.agentField()
         if (current.models == null && caps?.models != false) {
             scope.launch {
-                runCatchingApi { backend.models(id) }?.let { list ->
-                    mutable.update {
-                        if (it.optionsAgent ==
-                            id
-                        ) {
-                            it.copy(models = list)
-                        } else {
-                            it
-                        }
-                    }
+                runCatchingApi { backend.models(field) }?.let { list ->
+                    mutable.update { if (it.optionsAgent == key) it.copy(models = list) else it }
                 }
             }
         }
         if (current.presets == null && caps?.permissionPresets != false) {
             scope.launch {
-                runCatchingApi { backend.presets(id) }?.let { list ->
-                    mutable.update {
-                        if (it.optionsAgent ==
-                            id
-                        ) {
-                            it.copy(presets = list)
-                        } else {
-                            it
-                        }
-                    }
+                runCatchingApi { backend.presets(field) }?.let { list ->
+                    mutable.update { if (it.optionsAgent == key) it.copy(presets = list) else it }
                 }
             }
         }
     }
 
-    /** 选了 agent（输入框上方那一排）。 */
-    fun chooseAgent(id: String) {
+    /** 选了 agent（「全部」时输入框下面那一行，设计规格 7.15）。 */
+    fun chooseAgent(key: AgentKey) {
         if (mutable.value.starting) return
-        chosenAgent = id
+        chosenAgent = key
+        loadOptions()
+    }
+
+    /** 按 agent id 选（只有一条连接时）。 */
+    fun chooseAgent(id: String) {
+        targets.choices().firstOrNull { it.agent.id == id }?.let { chooseAgent(it.key) }
+    }
+
+    /** 首页换了 agent 按钮：这次的选择不再作数，按新的定下来再读列表。 */
+    fun refreshTarget() {
+        if (mutable.value.starting) return
+        if (targets.fixed() != null) chosenAgent = null
         loadOptions()
     }
 
@@ -262,9 +345,25 @@ class NewTaskFlow(
             return false
         }
         mutable.update { it.copy(starting = true, error = null, imageNotice = null) }
+        val choice = targets.choices().firstOrNull { it.key == current.target }
+        val hostId = hostOf(choice)
+        val backend = targets.backend(hostId)
+        val agent = choice?.agentField()
         scope.launch {
-            val workspaceId = (project as? ProjectPick.Existing)?.workspace?.workspaceId
-            val agent = current.agent
+            val workspaceId =
+                when (project) {
+                    ProjectPick.None -> null
+                    is ProjectPick.Existing ->
+                        try {
+                            resolveProject(project, hostId, backend)
+                        } catch (e: ApiException) {
+                            fail(e, project = true)
+                            return@launch
+                        } catch (e: OfflineException) {
+                            fail(e)
+                            return@launch
+                        }
+                }
             val sessionId =
                 try {
                     backend.create(workspaceId, agent)
@@ -275,8 +374,8 @@ class NewTaskFlow(
                     fail(e)
                     return@launch
                 }
-            runCatchingApi { saveLastProject(workspaceId ?: NO_PROJECT) }
-            agent?.let { runCatchingApi { saveLastAgent(it) } }
+            runCatchingApi { targets.saveLastProject(hostId, workspaceId ?: NO_PROJECT) }
+            if (choice != null && targets.choices().size > 1) runCatchingApi { targets.saveLastAgent(choice.key) }
             val state = mutable.value
             val model = state.model?.takeIf { it != state.models?.default }
             val preset = state.preset?.takeIf { it != state.presets?.default }
@@ -287,7 +386,7 @@ class NewTaskFlow(
                     true
                 } ?: false
             if (!configured) {
-                finish(StartedTask(sessionId, ChatHandoff.NotSent(text, images)))
+                finish(StartedTask(sessionId, ChatHandoff.NotSent(text, images), hostId))
                 return@launch
             }
             val message = OutgoingMessage(text, PromptMode.QUEUE, images)
@@ -307,9 +406,25 @@ class NewTaskFlow(
                     imageRejection(e)?.let { ChatHandoff.NotSent(text, images, it) }
                         ?: ChatHandoff.FailedFirstMessage(message, deliveryStatus(e))
                 }
-            finish(StartedTask(sessionId, handoff))
+            finish(StartedTask(sessionId, handoff, hostId))
         }
         return true
+    }
+
+    /**
+     * 这个项目在 [hostId] 那条连接上的 workspaceId（ADR 0018）：项目就是那条连接上登记的，直接用；否则按路径找同一个项目，
+     * 找不到就先登记同一个路径（`POST /v1/workspaces` 重复登记返回已有的，不建目录）。
+     */
+    private suspend fun resolveProject(
+        pick: ProjectPick.Existing,
+        hostId: String,
+        backend: SessionCreator,
+    ): String {
+        val origin = pick.hostId ?: targets.defaultHostId
+        if (origin == hostId) return pick.workspace.workspaceId
+        val known = targets.workspaces(hostId) ?: backend.workspaces()
+        samePath(known, pick.workspace)?.let { return it.workspaceId }
+        return backend.registerWorkspace(pick.workspace.path).workspaceId
     }
 
     /** 界面已经进入了新会话：清掉这次的选择，下次展开从默认值开始。 */
@@ -318,6 +433,7 @@ class NewTaskFlow(
         mutable.update {
             NewTaskState(
                 agent = it.agent,
+                target = it.target,
                 optionsAgent = it.optionsAgent,
                 agentImages = it.agentImages,
                 models = it.models,
@@ -330,7 +446,14 @@ class NewTaskFlow(
 
     private fun finish(started: StartedTask) = mutable.update { it.copy(starting = false, started = started) }
 
-    private fun fail(e: Exception) = mutable.update { it.copy(starting = false, error = errorOf(e)) }
+    private fun fail(
+        e: Exception,
+        project: Boolean = false,
+    ) = mutable.update {
+        val error = errorOf(e)
+        // 登记项目时电脑端回了错误（不是连不上、也不是要重新配对）：说清是项目没登记上
+        it.copy(starting = false, error = if (project && error == CreateError.FAILED) CreateError.PROJECT else error)
+    }
 
     private inline fun <T> runCatchingApi(block: () -> T): T? =
         try {

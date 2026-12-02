@@ -62,6 +62,9 @@ class ConnectionManager(
 
     fun connection(hostId: String): HostConnection? = synchronized(lock) { connections[hostId]?.connection }
 
+    /** 所有连接的「事项已处理」事件（首页合并显示几条连接时用，ADR 0018）。 */
+    fun resolvedEvents(): Flow<LiveEvent.AttentionResolved> = events.filterIsInstance<LiveEvent.AttentionResolved>()
+
     /** 一台主机的 `attention.resolved` 事件（审批和提问的界面据此收起）。 */
     fun resolvedEvents(hostId: String): Flow<LiveEvent.AttentionResolved> =
         events.filterIsInstance<LiveEvent.AttentionResolved>().filter { it.hostId == hostId }

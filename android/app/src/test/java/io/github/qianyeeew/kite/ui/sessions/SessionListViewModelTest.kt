@@ -141,8 +141,8 @@ class SessionListViewModelTest {
                     "h1",
                     hosts,
                     states,
-                    creator,
-                    PluginProjectBackend { null },
+                    { creator },
+                    { PluginProjectBackend { null } },
                     responder = { id, _ -> answers += id },
                 )
             val shell = Attention("a1", "w", AttentionKind.APPROVAL, approval = Approval("bash", "r"), createdAt = 0)
@@ -156,7 +156,10 @@ class SessionListViewModelTest {
                         ),
                 )
             val state = withTimeout(5_000) { vm.state.first { it?.sections?.active?.isNotEmpty() == true } }!!
-            assertEquals(ActiveItem.Waiting(session("w", SessionStatus.WAITING, 1), shell), state.sections.active.single())
+            assertEquals(
+                ActiveItem.Waiting(HomeSession("h1", session("w", SessionStatus.WAITING, 1)), shell),
+                state.sections.active.single(),
+            )
             vm.attention.decide(shell, ApprovalDecision.ALLOW)
             val after =
                 withTimeout(
@@ -166,7 +169,7 @@ class SessionListViewModelTest {
             assertEquals("h1", after.hostId)
         }
 
-    private fun viewModel() = SessionListViewModel("h1", hosts, states, creator, PluginProjectBackend { null })
+    private fun viewModel() = SessionListViewModel("h1", hosts, states, { creator }, { PluginProjectBackend { null } })
 
     private fun session(
         id: String,
@@ -189,6 +192,15 @@ class SessionListViewModelTest {
         override suspend fun workspaces(): List<Workspace> {
             workspacesError?.let { throw it }
             return workspaces
+        }
+
+        val registered = mutableListOf<String>()
+        var registerError: Exception? = null
+
+        override suspend fun registerWorkspace(path: String): Workspace {
+            registered += path
+            registerError?.let { throw it }
+            return Workspace("reg-${registered.size}", path.substringAfterLast('/'), path)
         }
 
         override suspend fun create(

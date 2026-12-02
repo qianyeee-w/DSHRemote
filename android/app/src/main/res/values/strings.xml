@@ -225,6 +225,7 @@
 
     <!-- 新建会话 -->
     <string name="new_session_offline">电脑不在线，连上后再试。</string>
+    <string name="new_session_project">没能在这个 agent 所在的电脑端登记项目，任务没有开始。可以再试一次，或者先在电脑上导入这个项目。</string>
     <string name="new_session_dsh_unavailable">电脑上的 DeepSeek Harness 或 agent 暂时不可用，请稍后再试。</string>
     <string name="new_session_needs_pairing">这台手机需要重新配对。</string>
     <string name="new_session_failed">新建会话失败，请稍后再试。</string>

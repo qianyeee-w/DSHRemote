@@ -11,6 +11,14 @@
     <string name="design_permission_workspace_hint">在项目里可以直接改，超出项目时问你</string>
     <string name="design_permission_full_hint">不再询问，可以访问整台电脑</string>
     <string name="design_recent">最近</string>
+    <string name="panel_agents">Agent</string>
+    <string name="design_agent_value">Agent：%1$s</string>
+    <string name="agent_unreachable">连不上</string>
+    <string name="home_agent_all">全部</string>
+    <string name="home_agent_filter">按 agent 显示</string>
+    <string name="home_agent_waiting">有事等你</string>
+    <string name="home_agent_time">%1$s · %2$s</string>
+    <string name="home_status_of">%1$s：%2$s</string>
     <string name="panel_models">模型</string>
     <string name="panel_permissions">权限</string>
     <string name="panel_thinking">思考强度</string>

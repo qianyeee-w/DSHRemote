@@ -22,6 +22,7 @@ import io.github.qianyeeew.kite.service.VisibleSession
 import io.github.qianyeeew.kite.ui.attention.AttentionScreen
 import io.github.qianyeeew.kite.ui.attention.AttentionViewModel
 import io.github.qianyeeew.kite.ui.attention.LiveAttentionResponder
+import io.github.qianyeeew.kite.ui.attention.RoutingAttentionResponder
 import io.github.qianyeeew.kite.ui.attention.attentionSession
 import io.github.qianyeeew.kite.ui.chat.ChatHandoff
 import io.github.qianyeeew.kite.ui.chat.ChatScreen
@@ -273,48 +274,50 @@ private fun SessionList(
     onSwitchHost: (String) -> Unit = {},
 ) {
     SessionListScreen(
-        // 首页上的会话列表跟着唯一的主机变化，所以按 hostId 区分 ViewModel
+        // 首页显示 hostId 所在的那台电脑（合并显示时是几条连接，ADR 0018）；换电脑时按 hostId 换一个 ViewModel
         viewModel =
             viewModel(key = "sessions:$hostId") {
                 SessionListViewModel(
                     hostId = hostId,
                     hosts = container.hosts.hosts,
                     states = container.connections.states,
-                    creator = PluginSessionCreator { container.connections.api(hostId) },
-                    projectBackend =
+                    creators = { id -> PluginSessionCreator { container.connections.api(id) } },
+                    projectBackends = { id ->
                         io.github.qianyeeew.kite.ui.sessions
-                            .PluginProjectBackend { container.connections.api(hostId) },
-                    responder = LiveAttentionResponder(container.connections, hostId),
-                    resolvedEvents = container.connections.resolvedEvents(hostId),
+                            .PluginProjectBackend { container.connections.api(id) }
+                    },
+                    // 事项 id 在各条连接之间不会重复：按 id 找到所在的连接再回答
+                    responder = RoutingAttentionResponder(container.connections) { container.connections.states.value.keys },
+                    resolvedEvents = container.connections.resolvedEvents(),
                     grouping = container.settings.homeGrouping,
                     saveGrouping = { container.settings.setHomeGrouping(it.name) },
-                    lastProject = container.settings.lastProject(hostId),
-                    saveLastProject = { container.settings.setLastProject(hostId, it) },
-                    lastAgent = container.settings.lastAgent(hostId),
-                    saveLastAgent = { container.settings.setLastAgent(hostId, it) },
-                    seen = container.reads.records.map { it[hostId] },
-                    reconnect = container.reads.reconnects.map { it[hostId] },
-                    onDismissReconnect = { container.reads.dismiss(hostId) },
-                    drafts = container.drafts.drafts(hostId),
+                    lastProject = container.settings::lastProject,
+                    saveLastProject = container.settings::setLastProject,
+                    lastAgent = container.settings::lastAgent,
+                    saveLastAgent = container.settings::setLastAgent,
+                    seen = container.reads.records,
+                    reconnect = container.reads.reconnects,
+                    onDismissReconnect = container.reads::dismiss,
+                    drafts = container.drafts::drafts,
                 )
             },
         navigation =
             SessionListNavigation(
                 onBack = if (home) null else ({ nav.popBackStack() }),
-                onOpenSession = { nav.navigate(SessionRoute(hostId, it)) },
-                onOpenAttention = { nav.navigate(AttentionRoute(hostId, it)) },
+                onOpenSession = { host, id -> nav.navigate(SessionRoute(host, id)) },
+                onOpenAttention = { host, id -> nav.navigate(AttentionRoute(host, id)) },
                 onManageHost = { nav.navigate(HostRoute(hostId)) },
                 onAddHost = if (home) ({ manual -> nav.navigate(PairRoute(manual)) }) else null,
-                onRepair = { manual -> nav.navigate(PairRoute(manual, hostId)) },
-                onRetry = { container.connections.retry(hostId) },
+                onRepair = { host, manual -> nav.navigate(PairRoute(manual, host)) },
+                onRetry = { container.connections.retry(it) },
                 onOpenSettings = { nav.navigate(SettingsRoute) },
                 onOpenHostDetail = { nav.navigate(HostRoute(it)) },
                 hint = hint,
                 machines = machines,
                 onSwitchHost = onSwitchHost,
                 onTaskStarted = { started ->
-                    started.handoff?.let { container.handoffs.put(hostId, started.sessionId, it) }
-                    nav.navigate(SessionRoute(hostId, started.sessionId))
+                    started.handoff?.let { container.handoffs.put(started.hostId, started.sessionId, it) }
+                    nav.navigate(SessionRoute(started.hostId, started.sessionId))
                 },
             ),
     )
@@ -332,7 +335,13 @@ private fun chatViewModel(
     backend = LiveChatBackend(container.connections, hostId, sessionId),
     responder = LiveAttentionResponder(container.connections, hostId),
     resolvedEvents = container.connections.resolvedEvents(hostId),
-    hostName = container.hosts.hosts.map { list -> list.firstOrNull { it.hostId == hostId }?.name },
+    // 只配对了一台电脑时不写电脑名；合并显示时写合并后的电脑名，并且总是写出 agent（设计规格 7.15）
+    hostName =
+        container.hosts.hosts.map { list ->
+            val machines = machinesOf(list)
+            if (machines.size > 1) machines.machineOf(hostId)?.name else null
+        },
+    showAgent = container.hosts.hosts.map { list -> machinesOf(list).machineOf(hostId)?.merged == true },
     handoff = container.handoffs.take(hostId, sessionId),
     storedDraft = container.drafts.drafts(hostId).map { it[sessionId] },
     saveDraft = { container.saveDraft(hostId, sessionId, it) },

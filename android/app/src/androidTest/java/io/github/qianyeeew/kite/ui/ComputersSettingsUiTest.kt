@@ -22,6 +22,7 @@ import io.github.qianyeeew.kite.data.host.HostAddress
 import io.github.qianyeeew.kite.data.live.LinkStatus
 import io.github.qianyeeew.kite.data.live.OfflineReason
 import io.github.qianyeeew.kite.ui.hosts.HostRow
+import io.github.qianyeeew.kite.ui.hosts.MachineRow
 import io.github.qianyeeew.kite.ui.hosts.NoHostsContent
 import io.github.qianyeeew.kite.ui.settings.ComputersSettingsContent
 import io.github.qianyeeew.kite.ui.settings.DeviceStatus
@@ -44,6 +45,40 @@ class ComputersSettingsUiTest {
             HostRow("second", "开发服务器", null, LinkStatus.Offline(OfflineReason.UNREACHABLE, 1_000)),
             HostRow("third", "实验室服务器", null, LinkStatus.FingerprintMismatch),
         )
+
+    /** 默认每台电脑单独显示；[merged] 时第一台和第二台合并显示（ADR 0018）。 */
+    private var merged = false
+
+    private fun machines(): List<MachineRow> =
+        if (merged) {
+            listOf(
+                MachineRow(
+                    "first",
+                    "工作电脑",
+                    listOf(
+                        hosts[0].copy(agents = "DeepSeek Harness"),
+                        hosts[1].copy(machineId = "first", agents = "Claude Code、Antigravity"),
+                    ),
+                ),
+                MachineRow("third", "实验室服务器", listOf(hosts[2])),
+            )
+        } else {
+            hosts.map { MachineRow(it.hostId, it.name, listOf(it)) }
+        }
+
+    @Test
+    fun mergedComputerListsEachProgramUnderItsName() {
+        merged = true
+        var opened = ""
+        render(onOpenHost = { opened = it })
+        compose.onNodeWithTag("computer-machine:first").assertIsDisplayed()
+        compose.onNodeWithText("工作电脑").assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.computers_machine_current)).assertIsDisplayed()
+        compose.onNodeWithText("DeepSeek Harness").assertIsDisplayed()
+        compose.onNodeWithText("Claude Code、Antigravity").assertIsDisplayed()
+        compose.onNodeWithTag("computer:second").performClick()
+        compose.runOnIdle { assertEquals("second", opened) }
+    }
 
     @Test
     fun computersShowTheirStatusAndOpenTheirPage() {
@@ -128,7 +163,7 @@ class ComputersSettingsUiTest {
         compose.setContent {
             KiteTheme {
                 ComputersSettingsContent(
-                    hosts = hosts,
+                    machines = machines(),
                     currentHostId = "first",
                     notificationsEnabled = enabled(),
                     status = status,

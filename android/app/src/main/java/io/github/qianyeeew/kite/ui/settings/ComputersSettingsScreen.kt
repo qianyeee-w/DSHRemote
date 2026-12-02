@@ -54,6 +54,7 @@ import io.github.qianyeeew.kite.ui.common.RowChevron
 import io.github.qianyeeew.kite.ui.common.RowSecondaryText
 import io.github.qianyeeew.kite.ui.common.TwoLineRow
 import io.github.qianyeeew.kite.ui.hosts.HostRow
+import io.github.qianyeeew.kite.ui.hosts.MachineRow
 import io.github.qianyeeew.kite.ui.hosts.PairMethodDialog
 import io.github.qianyeeew.kite.ui.hosts.color
 import io.github.qianyeeew.kite.ui.hosts.lineStatus
@@ -63,7 +64,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ComputersSettingsScreen(
     settings: SettingsRepository,
-    hosts: List<HostRow>,
+    machines: List<MachineRow>,
     currentHostId: String?,
     versionName: String,
     onBack: () -> Unit,
@@ -82,7 +83,7 @@ fun ComputersSettingsScreen(
             if (granted) onPermissionGranted()
         }
     ComputersSettingsContent(
-        hosts = hosts,
+        machines = machines,
         currentHostId = currentHostId,
         notificationsEnabled = current?.notificationsEnabled,
         status = status,
@@ -105,7 +106,7 @@ fun ComputersSettingsScreen(
 /** 纯界面层，便于在真机上覆盖权限被拒绝、电池优化没关等状态。 */
 @Composable
 fun ComputersSettingsContent(
-    hosts: List<HostRow>,
+    machines: List<MachineRow>,
     currentHostId: String?,
     notificationsEnabled: Boolean?,
     status: DeviceStatus,
@@ -132,18 +133,37 @@ fun ComputersSettingsContent(
         ) {
             Caption(stringResource(R.string.computers_section))
             Column(Modifier.padding(top = 4.dp)) {
-                hosts.forEachIndexed { index, host ->
+                machines.forEachIndexed { index, machine ->
                     if (index > 0) DesignDivider()
-                    val line = lineStatus(host.status, host.hostId == currentHostId)
-                    TwoLineRow(
-                        host.name,
-                        Modifier.testTag("computer:${host.hostId}"),
-                        secondary = { RowSecondaryText(stringResource(line.text), color = line.tone.color()) },
-                        trailing = { RowChevron() },
-                        onClick = { onOpenHost(host.hostId) },
-                    )
+                    val current = currentHostId in machine
+                    if (!machine.merged) {
+                        val host = machine.members.single()
+                        HostLine(host, host.name, current, Modifier.testTag("computer:${host.hostId}"), onOpenHost)
+                    } else {
+                        // 合并显示（设计规格 7.8）：先是电脑名，下面每个电脑端缩进一行，名字是它接的 agent
+                        TwoLineRow(
+                            machine.name,
+                            Modifier.testTag("computer-machine:${machine.machineId}"),
+                            secondary =
+                                if (current) {
+                                    { RowSecondaryText(stringResource(R.string.computers_machine_current)) }
+                                } else {
+                                    null
+                                },
+                        )
+                        machine.members.forEach { host ->
+                            DesignDivider(Modifier.padding(start = 16.dp))
+                            HostLine(
+                                host,
+                                host.agents ?: host.name,
+                                current,
+                                Modifier.padding(start = 16.dp).testTag("computer:${host.hostId}"),
+                                onOpenHost,
+                            )
+                        }
+                    }
                 }
-                if (hosts.isNotEmpty()) DesignDivider()
+                if (machines.isNotEmpty()) DesignDivider()
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -277,3 +297,22 @@ private fun Caption(
 
 @Composable
 private fun Modifier.clickableRow(onClick: () -> Unit): Modifier = then(Modifier.clickable(role = Role.Button, onClick = onClick))
+
+/** 一个电脑端一行：名字加一句状态，最右边一个小箭头，点了进它的详情（设计规格 7.8）。 */
+@Composable
+private fun HostLine(
+    host: HostRow,
+    name: String,
+    current: Boolean,
+    modifier: Modifier,
+    onOpenHost: (hostId: String) -> Unit,
+) {
+    val line = lineStatus(host.status, current)
+    TwoLineRow(
+        name,
+        modifier,
+        secondary = { RowSecondaryText(stringResource(line.text), color = line.tone.color()) },
+        trailing = { RowChevron() },
+        onClick = { onOpenHost(host.hostId) },
+    )
+}

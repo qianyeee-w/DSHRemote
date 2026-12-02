@@ -99,10 +99,9 @@ import io.github.qianyeeew.kite.ui.common.relativeTime
 import io.github.qianyeeew.kite.ui.common.rememberPanelDismiss
 import io.github.qianyeeew.kite.ui.common.serverNow
 import io.github.qianyeeew.kite.ui.common.sessionTitleText
-import io.github.qianyeeew.kite.ui.hosts.HostRow
+import io.github.qianyeeew.kite.ui.hosts.MachineRow
 import io.github.qianyeeew.kite.ui.hosts.PairMethodDialog
 import io.github.qianyeeew.kite.ui.hosts.color
-import io.github.qianyeeew.kite.ui.hosts.menuStatus
 import io.github.qianyeeew.kite.ui.hosts.needsAttention
 import io.github.qianyeeew.kite.ui.hosts.offersRepair
 import io.github.qianyeeew.kite.ui.hosts.offersRetry
@@ -123,8 +122,8 @@ class SessionListNavigation(
     val onOpenSettings: () -> Unit = {},
     /** 列表最上方的提示（例如后台运行的引导）。 */
     val hint: (@Composable () -> Unit)? = null,
-    /** 已配对的电脑，左上角菜单里切换用。 */
-    val hosts: List<HostRow> = emptyList(),
+    /** 已配对的电脑（合并显示的算一台，ADR 0018），左上角菜单里切换用。 */
+    val machines: List<MachineRow> = emptyList(),
     val onSwitchHost: (hostId: String) -> Unit = {},
     /** 电脑菜单里点了有问题的电脑：进它的详情页（设计规格 7.7）。 */
     val onOpenHostDetail: (hostId: String) -> Unit = {},
@@ -465,7 +464,7 @@ private fun HomeTopBar(
     more: @Composable () -> Unit,
 ) {
     val colors = DesignTheme.colors
-    val single = navigation.hosts.size <= 1
+    val single = navigation.machines.size <= 1
     Row(
         Modifier
             .fillMaxWidth()
@@ -747,26 +746,27 @@ private fun HostPanel(
     onDone: () -> Unit,
 ) {
     InlinePanel(visible, Modifier.testTag("home-host-panel")) {
-        navigation.hosts.forEach { host ->
-            val current = host.hostId == state.hostId
-            val problem = if (current) null else menuStatus(host.status)
+        navigation.machines.forEach { machine ->
+            val current = state.hostId in machine
+            val problem = if (current) null else machine.problem
             ChoiceRow(
-                host.name,
+                machine.name,
                 {
                     onDone()
                     when {
                         current -> Unit
-                        problem != null -> navigation.onOpenHostDetail(host.hostId)
-                        else -> navigation.onSwitchHost(host.hostId)
+                        // 合并显示的电脑只要有一个电脑端正常就切过去（设计规格 7.7）
+                        machine.allBroken -> navigation.onOpenHostDetail(machine.leadHostId)
+                        else -> navigation.onSwitchHost(machine.leadHostId)
                     }
                 },
-                Modifier.testTag("home-host:${host.hostId}"),
+                Modifier.testTag("home-host:${machine.leadHostId}"),
                 selected = current,
                 trailing = problem?.let { stringResource(it.text) },
                 trailingColor = problem?.tone?.color() ?: Color.Unspecified,
             )
         }
-        if (navigation.hosts.isNotEmpty()) DesignDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        if (navigation.machines.isNotEmpty()) DesignDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         ChoiceRow(
             stringResource(R.string.computers_and_settings),
             {

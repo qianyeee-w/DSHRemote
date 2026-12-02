@@ -41,9 +41,11 @@ import io.github.qianyeeew.kite.data.live.LinkStatus
 import io.github.qianyeeew.kite.ui.CodeTextStyles
 import io.github.qianyeeew.kite.ui.DesignTheme
 import io.github.qianyeeew.kite.ui.common.BlockButton
+import io.github.qianyeeew.kite.ui.common.ChoiceRow
 import io.github.qianyeeew.kite.ui.common.DesignBackBar
 import io.github.qianyeeew.kite.ui.common.DesignDivider
 import io.github.qianyeeew.kite.ui.common.FingerprintText
+import io.github.qianyeeew.kite.ui.common.InlinePanel
 import io.github.qianyeeew.kite.ui.common.MessageDialog
 import io.github.qianyeeew.kite.ui.common.RowChevron
 
@@ -89,6 +91,8 @@ fun HostDetailScreen(
         onRepair = onRepair,
         onRemove = viewModel::remove,
         current = currentHost,
+        onMerge = viewModel::mergeInto,
+        onSplit = viewModel::split,
     )
 }
 
@@ -105,6 +109,10 @@ fun HostDetailContent(
     onRemove: () -> Unit,
     /** 这台是首页正在用的电脑。 */
     current: Boolean = false,
+    /** 合并显示到另一台电脑（ADR 0018），参数是那台电脑领头的 hostId。 */
+    onMerge: (String) -> Unit = {},
+    /** 拆开显示。 */
+    onSplit: () -> Unit = {},
 ) {
     val host = detail.host
     val status = detail.status
@@ -115,6 +123,8 @@ fun HostDetailContent(
     var choosingRepair by remember { mutableStateOf(false) }
     var confirmingRemove by remember { mutableStateOf(false) }
     var showingFingerprint by remember { mutableStateOf(false) }
+    // 「合并显示」那一行下面展开的选项（设计规格 7.9、6.10）
+    var choosingMerge by remember { mutableStateOf(false) }
 
     Scaffold(topBar = { DesignBackBar(onBack) }, containerColor = colors.page) { padding ->
         Column(
@@ -124,7 +134,16 @@ fun HostDetailContent(
                 .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp),
         ) {
-            Text(host.name, style = MaterialTheme.typography.titleLarge, color = colors.text)
+            Text(detail.machineName, style = MaterialTheme.typography.titleLarge, color = colors.text)
+            // 合并显示时，名字下面写这个电脑端接的 agent（设计规格 7.9）
+            if (detail.merged) {
+                Text(
+                    detail.agents ?: host.name,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.text,
+                    modifier = Modifier.padding(top = 2.dp).testTag("host-agents"),
+                )
+            }
             val line = lineStatus(status, current)
             Text(
                 stringResource(line.text),
@@ -137,7 +156,7 @@ fun HostDetailContent(
             Column(Modifier.padding(top = 32.dp)) {
                 InfoRow(stringResource(R.string.host_info_name), onClick = { renaming = true }, tag = "host-rename") {
                     Text(
-                        host.name,
+                        detail.machineName,
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.text,
                         maxLines = 1,
@@ -216,6 +235,49 @@ fun HostDetailContent(
                         )
                     }
                 }
+                if (detail.merged || detail.mergeTargets.isNotEmpty()) {
+                    InfoRow(
+                        stringResource(R.string.host_info_merge),
+                        onClick = { choosingMerge = !choosingMerge },
+                        tag = "host-merge",
+                    ) {
+                        Text(
+                            if (detail.merged) {
+                                stringResource(R.string.host_merge_with, detail.partners.joinToString("、"))
+                            } else {
+                                stringResource(R.string.host_merge_none)
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (detail.merged) colors.text else colors.textSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    InlinePanel(choosingMerge, Modifier.testTag("host-merge-panel")) {
+                        if (detail.merged) {
+                            ChoiceRow(
+                                stringResource(R.string.host_merge_split),
+                                {
+                                    choosingMerge = false
+                                    onSplit()
+                                },
+                                Modifier.testTag("host-merge-split"),
+                            )
+                        } else {
+                            detail.mergeTargets.forEach { target ->
+                                ChoiceRow(
+                                    target.name,
+                                    {
+                                        choosingMerge = false
+                                        onMerge(target.hostId)
+                                    },
+                                    Modifier.testTag("host-merge-into:${target.hostId}"),
+                                    subtitle = stringResource(R.string.host_merge_into_hint),
+                                )
+                            }
+                        }
+                    }
+                }
                 DesignDivider()
             }
             Text(
@@ -238,7 +300,7 @@ fun HostDetailContent(
         TextInputDialog(
             title = stringResource(R.string.host_rename_title),
             label = stringResource(R.string.host_section_name),
-            initial = host.name,
+            initial = detail.machineName,
             onDismiss = { renaming = false },
             onSave = { text ->
                 if (onRename(text)) {
@@ -313,7 +375,8 @@ fun HostDetailContent(
     if (confirmingRemove) {
         AlertDialog(
             onDismissRequest = { confirmingRemove = false },
-            title = { Text(stringResource(R.string.host_remove_title, host.name)) },
+            // 合并显示时只移除这一个电脑端，用它接的 agent 称呼它
+            title = { Text(stringResource(R.string.host_remove_title, if (detail.merged) detail.agents ?: host.name else host.name)) },
             text = { Text(stringResource(R.string.host_remove_body)) },
             confirmButton = {
                 TextButton(onClick = {

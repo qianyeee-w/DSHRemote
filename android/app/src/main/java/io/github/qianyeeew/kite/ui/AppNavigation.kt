@@ -14,6 +14,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import io.github.qianyeeew.kite.AppContainer
+import io.github.qianyeeew.kite.data.host.machineOf
+import io.github.qianyeeew.kite.data.host.machinesOf
+import io.github.qianyeeew.kite.data.host.mergeCandidate
 import io.github.qianyeeew.kite.service.NotificationTarget
 import io.github.qianyeeew.kite.service.VisibleSession
 import io.github.qianyeeew.kite.ui.attention.AttentionScreen
@@ -29,6 +32,8 @@ import io.github.qianyeeew.kite.ui.hosts.HostDetailScreen
 import io.github.qianyeeew.kite.ui.hosts.HostDetailViewModel
 import io.github.qianyeeew.kite.ui.hosts.HostListViewModel
 import io.github.qianyeeew.kite.ui.hosts.HostRow
+import io.github.qianyeeew.kite.ui.hosts.MachineRow
+import io.github.qianyeeew.kite.ui.hosts.MergeTarget
 import io.github.qianyeeew.kite.ui.hosts.NoHostsContent
 import io.github.qianyeeew.kite.ui.pairing.PairingScreen
 import io.github.qianyeeew.kite.ui.pairing.PairingViewModel
@@ -39,6 +44,7 @@ import io.github.qianyeeew.kite.ui.sessions.SessionListViewModel
 import io.github.qianyeeew.kite.ui.sessions.homeHost
 import io.github.qianyeeew.kite.ui.settings.BackgroundHint
 import io.github.qianyeeew.kite.ui.settings.ComputersSettingsScreen
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -119,6 +125,7 @@ fun AppNavigation(
         composable<HomeRoute> {
             val hosts = viewModel { HostListViewModel(container.hosts.hosts, container.connections.states) }
             val rows by hosts.rows.collectAsStateWithLifecycle()
+            val machines by hosts.machines.collectAsStateWithLifecycle()
             val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
             val scope = rememberCoroutineScope()
             // 配对了多台电脑时直接显示上次用的那台，从左上角切换（用户确认）
@@ -131,7 +138,7 @@ fun AppNavigation(
                     hostId,
                     home = true,
                     hint = hint,
-                    hosts = rows.orEmpty(),
+                    machines = machines.orEmpty(),
                     onSwitchHost = { scope.launch { container.settings.setLastHost(it) } },
                 )
             } else if (rows != null) {
@@ -189,11 +196,12 @@ fun AppNavigation(
         composable<SettingsRoute> {
             val hosts = viewModel { HostListViewModel(container.hosts.hosts, container.connections.states) }
             val rows by hosts.rows.collectAsStateWithLifecycle()
+            val machines by hosts.machines.collectAsStateWithLifecycle()
             val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
             val list = rows.orEmpty()
             ComputersSettingsScreen(
                 settings = container.settings,
-                hosts = list,
+                machines = machines.orEmpty(),
                 currentHostId = homeHost(list.map(HostRow::hostId), settings?.lastHostId),
                 versionName = versionName,
                 onBack = { nav.popBackStack() },
@@ -207,7 +215,9 @@ fun AppNavigation(
             val hostList by container.hosts.hosts.collectAsStateWithLifecycle(initialValue = emptyList())
             val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
             HostDetailScreen(
-                currentHost = homeHost(hostList.map { it.hostId }, settings?.lastHostId) == hostId,
+                // 合并显示时，首页正在用的是整台电脑（ADR 0018）
+                currentHost =
+                    machinesOf(hostList).machineOf(homeHost(hostList.map { it.hostId }, settings?.lastHostId))?.contains(hostId) == true,
                 viewModel =
                     viewModel {
                         HostDetailViewModel(
@@ -227,7 +237,22 @@ fun AppNavigation(
             val route = entry.toRoute<PairRoute>()
             val scope = rememberCoroutineScope()
             PairingScreen(
-                viewModel = viewModel { PairingViewModel(route.manual, route.replaceHostId, container.pairing) },
+                viewModel =
+                    viewModel {
+                        PairingViewModel(
+                            route.manual,
+                            route.replaceHostId,
+                            container.pairing,
+                            findMerge = { id ->
+                                val list = container.hosts.hosts.first()
+                                list
+                                    .firstOrNull { it.hostId == id }
+                                    ?.let { mergeCandidate(list, it) }
+                                    ?.let { MergeTarget(it.lead.hostId, it.name) }
+                            },
+                            merge = container.hosts::merge,
+                        )
+                    },
                 replacing = route.replaceHostId != null,
                 onClose = { nav.popBackStack() },
                 // 新配对的电脑：首页切到这台（刚配对完通常就是要用它）
@@ -244,7 +269,7 @@ private fun SessionList(
     hostId: String,
     home: Boolean,
     hint: (@Composable () -> Unit)? = null,
-    hosts: List<HostRow> = emptyList(),
+    machines: List<MachineRow> = emptyList(),
     onSwitchHost: (String) -> Unit = {},
 ) {
     SessionListScreen(
@@ -285,7 +310,7 @@ private fun SessionList(
                 onOpenSettings = { nav.navigate(SettingsRoute) },
                 onOpenHostDetail = { nav.navigate(HostRoute(it)) },
                 hint = hint,
-                hosts = hosts,
+                machines = machines,
                 onSwitchHost = onSwitchHost,
                 onTaskStarted = { started ->
                     started.handoff?.let { container.handoffs.put(hostId, started.sessionId, it) }

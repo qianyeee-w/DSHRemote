@@ -57,6 +57,7 @@ import io.github.qianyeeew.kite.ui.attention.AttentionCardActions
 import io.github.qianyeeew.kite.ui.common.COVER_TAG
 import io.github.qianyeeew.kite.ui.common.KEYBOARD_PANEL_TAG
 import io.github.qianyeeew.kite.ui.hosts.HostRow
+import io.github.qianyeeew.kite.ui.hosts.MachineRow
 import io.github.qianyeeew.kite.ui.sessions.CreateError
 import io.github.qianyeeew.kite.ui.sessions.HomeGrouping
 import io.github.qianyeeew.kite.ui.sessions.NewTaskActions
@@ -581,7 +582,7 @@ class HomeLayoutUiTest {
                             onRepair = {},
                             onRetry = {},
                             onOpenSettings = onSettings,
-                            hosts = hosts,
+                            machines = hosts.map { MachineRow(it.hostId, it.name, listOf(it)) },
                             onSwitchHost = onSwitch,
                             onOpenHostDetail = onHostDetail,
                         ),

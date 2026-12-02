@@ -2,6 +2,7 @@ package io.github.qianyeeew.kite.ui.hosts
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.qianyeeew.kite.R
 import io.github.qianyeeew.kite.data.host.Host
 import io.github.qianyeeew.kite.data.host.HostAddress
 import io.github.qianyeeew.kite.data.host.HostRepository
@@ -95,6 +96,74 @@ class HostViewModelsTest {
             assertEquals(LinkStatus.Stopped, rows[3].status)
             assertEquals(a, rows[3].address)
         }
+
+    @Test
+    fun machinesShowMergedComputersOnce() =
+        runBlocking<Unit> {
+            val hosts =
+                MutableStateFlow(
+                    listOf(
+                        host("h1", "工作电脑", listOf(a)),
+                        host("h2", "家里", listOf(b)),
+                        host("h3", "MY-PC", listOf(HostAddress("192.168.1.5", 3191))).copy(group = "h1"),
+                    ),
+                )
+            states.value =
+                mapOf(
+                    "h1" to HostLiveState(LinkStatus.Online(a), agents = listOf(agent("dsh", "DeepSeek Harness"))),
+                    "h3" to
+                        HostLiveState(
+                            LinkStatus.Offline(OfflineReason.UNREACHABLE, 1_000),
+                            agents = listOf(agent("claude", "Claude Code"), agent("agy", "Antigravity")),
+                        ),
+                )
+            val vm = track(HostListViewModel(hosts, states))
+            val machines = withTimeout(5_000) { vm.machines.first { it != null } }!!
+            assertEquals(listOf("h1", "h2"), machines.map { it.machineId })
+            val work = machines[0]
+            assertEquals("工作电脑", work.name)
+            assertEquals(listOf("h1", "h3"), work.members.map { it.hostId })
+            assertEquals(listOf("DeepSeek Harness", "Claude Code、Antigravity"), work.members.map { it.agents })
+            // 一个电脑端连不上：写出来，但还能切过去
+            assertEquals(R.string.host_menu_unreachable, work.problem?.text)
+            assertFalse(work.allBroken)
+            assertNull(machines[1].problem)
+        }
+
+    @Test
+    fun detailMergesSplitsAndRenamesTheMachine() =
+        runBlocking<Unit> {
+            val repo = testHostRepository(File(temp.root, "hosts.json"), scope)
+            val dsh = repo.add("工作电脑", a, "d_1", host().credentials!!)
+            val kiteHost = repo.add("MY-PC", HostAddress("192.168.1.5", 3191), "d_2", host().credentials!!)
+            states.value = mapOf(kiteHost.hostId to HostLiveState(agents = listOf(agent("claude", "Claude Code"))))
+            val vm = track(HostDetailViewModel(kiteHost.hostId, repo.hosts, states, repo, pairer) {})
+            val before = withTimeout(5_000) { vm.detail.first { it != null } }!!
+            assertFalse(before.merged)
+            assertEquals(listOf(MergeTarget(dsh.hostId, "工作电脑")), before.mergeTargets)
+
+            vm.mergeInto(dsh.hostId)
+            val merged = withTimeout(5_000) { vm.detail.first { it?.merged == true } }!!
+            assertEquals("工作电脑", merged.machineName)
+            assertEquals(listOf("工作电脑"), merged.partners)
+            assertEquals("Claude Code", merged.agents)
+            assertTrue(merged.mergeTargets.isEmpty())
+
+            // 合并后改名改的是整台电脑（领头那次配对）的名字，这个电脑端自己的名字不变
+            assertTrue(vm.rename("书房电脑"))
+            withTimeout(5_000) { vm.detail.first { it?.machineName == "书房电脑" } }
+            assertEquals("MY-PC", repo.get(kiteHost.hostId)!!.name)
+
+            vm.split()
+            withTimeout(5_000) { vm.detail.first { it != null && !it.merged } }
+            assertTrue(repo.hosts.first().all { it.group == null })
+        }
+
+    private fun agent(
+        id: String,
+        name: String,
+    ) = io.github.qianyeeew.kite.data.api
+        .AgentInfo(id, name)
 
     @Test
     fun renameRejectsBlankNames() =

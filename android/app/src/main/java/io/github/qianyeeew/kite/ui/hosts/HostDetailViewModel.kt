@@ -6,6 +6,8 @@ import io.github.qianyeeew.kite.data.host.Host
 import io.github.qianyeeew.kite.data.host.HostAddress
 import io.github.qianyeeew.kite.data.host.HostNames
 import io.github.qianyeeew.kite.data.host.HostRepository
+import io.github.qianyeeew.kite.data.host.machineOf
+import io.github.qianyeeew.kite.data.host.machinesOf
 import io.github.qianyeeew.kite.data.live.HostLiveState
 import io.github.qianyeeew.kite.data.live.LinkStatus
 import io.github.qianyeeew.kite.data.pairing.Pairer
@@ -22,7 +24,49 @@ import java.io.IOException
 data class HostDetail(
     val host: Host,
     val status: LinkStatus,
+    /** 合并显示（ADR 0018）：这台所在的电脑的名字（合并时是领头那次配对的名字）。 */
+    val machineName: String = host.name,
+    /** 领头的那次配对：改名改它。 */
+    val leadHostId: String = host.hostId,
+    /** 合并了：同一台电脑上的其他电脑端，名字用它们接的 agent（还没连上过时用它们自己的名字）。 */
+    val partners: List<String> = emptyList(),
+    /** 这个电脑端接的 agent（「Claude Code、Antigravity」）；还没连上过时为 null。 */
+    val agents: String? = null,
+    /** 没合并时可以合并过去的其他电脑。 */
+    val mergeTargets: List<MergeTarget> = emptyList(),
+) {
+    val merged: Boolean get() = partners.isNotEmpty()
+}
+
+/** 可以合并过去的一台电脑：[hostId] 是它领头的那次配对。 */
+data class MergeTarget(
+    val hostId: String,
+    val name: String,
 )
+
+/** 一个电脑端接的 agent 的名字；还没连上过时为 null。 */
+internal fun agentsLabel(live: HostLiveState?): String? = live?.agents?.takeIf { it.isNotEmpty() }?.joinToString("、") { it.name }
+
+internal fun hostDetail(
+    hostId: String,
+    list: List<Host>,
+    live: Map<String, HostLiveState>,
+): HostDetail? {
+    val host = list.firstOrNull { it.hostId == hostId } ?: return null
+    val machines = machinesOf(list)
+    val machine = machines.machineOf(hostId)
+    val partners = machine?.members.orEmpty().filter { it.hostId != hostId }
+    return HostDetail(
+        host = host,
+        status = statusOf(host, live[hostId]),
+        machineName = machine?.name ?: host.name,
+        leadHostId = machine?.lead?.hostId ?: hostId,
+        partners = partners.map { agentsLabel(live[it.hostId]) ?: it.name },
+        agents = agentsLabel(live[hostId]),
+        mergeTargets =
+            if (partners.isEmpty()) machines.filter { hostId !in it }.map { MergeTarget(it.lead.hostId, it.name) } else emptyList(),
+    )
+}
 
 /** 删除主机的进度。 */
 sealed interface Removal {
@@ -57,17 +101,27 @@ class HostDetailViewModel(
     /** null 表示还在读取，或者主机已经不存在。 */
     val detail: StateFlow<HostDetail?> =
         combine(hosts, states) { list, live ->
-            list.firstOrNull { it.hostId == hostId }?.let { HostDetail(it, statusOf(it, live[hostId])) }
+            hostDetail(hostId, list, live)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _removal = MutableStateFlow<Removal>(Removal.None)
     val removal: StateFlow<Removal> = _removal.asStateFlow()
 
-    /** 名称清理后为空时返回 false，不保存。 */
+    /** 名称清理后为空时返回 false，不保存。合并显示时改的是电脑名（领头那次配对的名字，ADR 0018）。 */
     fun rename(name: String): Boolean {
         if (HostNames.clean(name).isEmpty()) return false
-        update { repository.rename(hostId, name) }
+        val target = detail.value?.leadHostId ?: hostId
+        update { repository.rename(target, name) }
         return true
+    }
+
+    /** 合并显示到 [intoHostId] 所在的电脑（ADR 0018）。 */
+    fun mergeInto(intoHostId: String) = update { repository.merge(hostId, intoHostId) }
+
+    /** 拆开显示：这台电脑上的每个电脑端各自显示成一台。 */
+    fun split() {
+        val machineId = detail.value?.host?.machineId ?: return
+        update { repository.split(machineId) }
     }
 
     /**

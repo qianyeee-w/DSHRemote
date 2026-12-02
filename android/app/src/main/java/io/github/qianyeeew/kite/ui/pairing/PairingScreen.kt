@@ -77,6 +77,11 @@ fun PairingScreen(
     val step by viewModel.step.collectAsStateWithLifecycle()
     LaunchedEffect(step) {
         val done = step as? PairingStep.Done ?: return@LaunchedEffect
+        // 选了合并显示、合并好了：直接回去
+        if (done.merged) {
+            onClose()
+            return@LaunchedEffect
+        }
         if (!replacing && done.hostId.isNotEmpty()) onPaired(done.hostId)
     }
     PairingContent(
@@ -92,6 +97,7 @@ fun PairingScreen(
                 onRejectFingerprint = viewModel::rejectFingerprint,
                 onStartOver = viewModel::startOver,
                 onClose = onClose,
+                onAcceptMerge = viewModel::acceptMerge,
             ),
     )
 }
@@ -106,6 +112,8 @@ class PairingActions(
     val onRejectFingerprint: () -> Unit = {},
     val onStartOver: () -> Unit = {},
     val onClose: () -> Unit = {},
+    /** 配对成功后选了合并显示（ADR 0018）。 */
+    val onAcceptMerge: () -> Unit = {},
 )
 
 @Composable
@@ -145,11 +153,20 @@ fun PairingContent(
                     )
                 PairingStep.Pairing -> Progress(stringResource(R.string.pair_in_progress))
                 is PairingStep.Done ->
-                    Outcome(
-                        title = stringResource(if (step.replaced) R.string.pair_done_replaced else R.string.pair_done, step.hostName),
-                        body = null,
-                        primary = stringResource(R.string.action_done) to actions.onClose,
-                    )
+                    if (step.mergeWith != null) {
+                        Outcome(
+                            title = stringResource(R.string.pair_done, step.hostName),
+                            body = stringResource(R.string.pair_merge_body, step.mergeWith.name),
+                            primary = stringResource(R.string.pair_merge_yes) to actions.onAcceptMerge,
+                            secondary = stringResource(R.string.pair_merge_no) to actions.onClose,
+                        )
+                    } else {
+                        Outcome(
+                            title = stringResource(if (step.replaced) R.string.pair_done_replaced else R.string.pair_done, step.hostName),
+                            body = null,
+                            primary = stringResource(R.string.action_done) to actions.onClose,
+                        )
+                    }
                 is PairingStep.Failed -> FailedStep(step.result, actions)
             }
         }

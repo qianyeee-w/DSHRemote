@@ -10,10 +10,12 @@ import io.github.qianyeeew.kite.data.pairing.Pairer
 import io.github.qianyeeew.kite.data.pairing.PairingResult
 import io.github.qianyeeew.kite.data.pairing.PairingTarget
 import io.github.qianyeeew.kite.data.pairing.normalizePairingCode
+import io.github.qianyeeew.kite.ui.hosts.MergeTarget
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.io.IOException
 
 /** 手动输入的表单。[toString] 不输出配对码。 */
 data class ManualForm(
@@ -66,6 +68,10 @@ sealed interface PairingStep {
         val replaced: Boolean,
         /** 配对好的电脑（App 本地的 id）。 */
         val hostId: String = "",
+        /** 局域网 IP 和已有的一台电脑相同：问要不要合并显示（ADR 0018）。 */
+        val mergeWith: MergeTarget? = null,
+        /** 用户选了合并，已经合并好：页面关掉。 */
+        val merged: Boolean = false,
     ) : PairingStep
 
     data class Failed(
@@ -82,6 +88,9 @@ class PairingViewModel(
     manual: Boolean,
     private val replaceHostId: String?,
     private val pairer: Pairer,
+    /** 刚配对好的电脑可能和哪台是同一台（[io.github.qianyeeew.kite.data.host.mergeCandidate]）。 */
+    private val findMerge: suspend (hostId: String) -> MergeTarget? = { null },
+    private val merge: suspend (hostId: String, intoHostId: String) -> Unit = { _, _ -> },
 ) : ViewModel() {
     private var scanMode = !manual
     private var lastForm = ManualForm()
@@ -189,12 +198,41 @@ class PairingViewModel(
         viewModelScope.launch {
             _step.value =
                 when (val result = pairer.pair(target, replaceHostId)) {
-                    is PairingResult.Paired -> PairingStep.Done(result.host.name, result.replaced, result.host.hostId)
+                    is PairingResult.Paired ->
+                        PairingStep.Done(
+                            result.host.name,
+                            result.replaced,
+                            result.host.hostId,
+                            // 重新配对的是已有的电脑，不问合并
+                            mergeWith = if (result.replaced) null else findMergeQuietly(result.host.hostId),
+                        )
                     else -> PairingStep.Failed(result)
                 }
             lastForm = lastForm.copy(code = "")
         }
     }
+
+    /** 用户选了合并显示：合并好后页面关掉（[PairingStep.Done.merged]）。合并失败时也关掉，可以在单台电脑页里再合并。 */
+    fun acceptMerge() {
+        val done = _step.value as? PairingStep.Done ?: return
+        val target = done.mergeWith ?: return
+        _step.value = done.copy(mergeWith = null)
+        viewModelScope.launch {
+            try {
+                merge(done.hostId, target.hostId)
+            } catch (_: IllegalArgumentException) {
+            } catch (_: IOException) {
+            }
+            _step.value = done.copy(mergeWith = null, merged = true)
+        }
+    }
+
+    private suspend fun findMergeQuietly(hostId: String): MergeTarget? =
+        try {
+            findMerge(hostId)
+        } catch (_: IOException) {
+            null
+        }
 
     private fun initialStep(): PairingStep = if (scanMode) PairingStep.Scan() else PairingStep.Manual(lastForm)
 }

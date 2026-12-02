@@ -34,6 +34,7 @@
     <string name="host_line_incompatible">DSH 版本不兼容，等插件更新</string>
     <string name="computers_and_settings">电脑与设置</string>
     <string name="computers_section">电脑</string>
+    <string name="computers_machine_current">正在使用</string>
     <string name="reminders_section">提醒</string>
     <string name="reminder_notify">需要我时通知</string>
     <string name="reminder_notify_detail">审批、提问、任务结束</string>
@@ -51,6 +52,11 @@
     <string name="chat_via_relay">经中继</string>
     <string name="host_info_fingerprint">记下的指纹</string>
     <string name="host_info_add_address">添加地址</string>
+    <string name="host_info_merge">合并显示</string>
+    <string name="host_merge_with">和 %1$s 一起</string>
+    <string name="host_merge_none">不合并</string>
+    <string name="host_merge_split">拆开显示</string>
+    <string name="host_merge_into_hint">合并到这台，一起显示</string>
     <string name="host_remove_link">移除这台电脑</string>
     <string name="host_address_delete">删除这个地址</string>
     <string name="no_hosts_title">还没有配对电脑</string>
@@ -136,6 +142,9 @@
     <string name="pair_in_progress">正在配对……</string>
     <string name="pair_done">已配对「%1$s」</string>
     <string name="pair_done_replaced">已重新配对「%1$s」</string>
+    <string name="pair_merge_body">这台电脑上已经配对过「%1$s」，合并显示吗？合并后它们在首页上显示成一台电脑，连接和安全设置各自不变。</string>
+    <string name="pair_merge_yes">合并显示</string>
+    <string name="pair_merge_no">分开显示</string>
     <string name="pair_failed_title">配对失败</string>
     <string name="pair_failed_code">配对码不对、已过期或已经用过。请在电脑的配对页上重新生成配对码。</string>
     <string name="pair_failed_locked">尝试次数太多，配对暂时锁定，请 %1$d 秒后再试。在电脑上重新生成配对码可以立即解除锁定。</string>

@@ -6,6 +6,7 @@ import io.github.qianyeeew.kite.data.pairing.PairingResult
 import io.github.qianyeeew.kite.ui.FakePairer
 import io.github.qianyeeew.kite.ui.FakePairer.Companion.FINGERPRINT
 import io.github.qianyeeew.kite.ui.FakePairer.Companion.OTHER_FINGERPRINT
+import io.github.qianyeeew.kite.ui.hosts.MergeTarget
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -45,6 +46,39 @@ class PairingViewModelTest {
         assertEquals(PairingStep.Done("MY-PC", replaced = false, hostId = "h1"), vm.step.value)
         // 扫码时不需要探测指纹（二维码里就有）
         assertTrue(pairer.probes.isEmpty())
+    }
+
+    @Test
+    fun offersMergingWithAComputerOnTheSameIpAndMergesOnRequest() {
+        val merges = mutableListOf<Pair<String, String>>()
+        val vm =
+            PairingViewModel(
+                manual = false,
+                replaceHostId = null,
+                pairer = pairer,
+                findMerge = { id -> if (id == "h1") MergeTarget("h0", "工作电脑") else null },
+                merge = { id, into -> merges += id to into },
+            )
+        vm.onQrScanned(qr())
+        val done = vm.step.value as PairingStep.Done
+        assertEquals(MergeTarget("h0", "工作电脑"), done.mergeWith)
+        vm.acceptMerge()
+        assertEquals(listOf("h1" to "h0"), merges)
+        assertEquals(PairingStep.Done("MY-PC", replaced = false, hostId = "h1", merged = true), vm.step.value)
+    }
+
+    @Test
+    fun repairingNeverOffersMerging() {
+        pairer.pairResult = PairingResult.Paired(FakePairer.host(), replaced = true)
+        val vm =
+            PairingViewModel(
+                manual = false,
+                replaceHostId = "h1",
+                pairer = pairer,
+                findMerge = { MergeTarget("h0", "工作电脑") },
+            )
+        vm.onQrScanned(qr())
+        assertNull((vm.step.value as PairingStep.Done).mergeWith)
     }
 
     @Test

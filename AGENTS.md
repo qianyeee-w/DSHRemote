@@ -83,6 +83,6 @@ Android App ──HTTPS / WSS（证书指纹固定 + 设备 token）──> 电�
 
 ## 第一版不做的事
 
-P2P/NAT 穿透、Noise 协议、云推送（FCM）、iOS、插件适配 macOS、远程终端、文件写入、插件管理、主题系统。即使看起来顺手，也不要做。
+P2P/NAT 穿透、Noise 协议、云推送（FCM）、iOS、插件适配 macOS、远程终端、文件写入、插件管理、自定义主题（五套可选配色已由 ADR 0018 纳入，不再加别的）。即使看起来顺手，也不要做。
 
 下一阶段已确定要做（ADR 0015–0017）：改名为 Kite（已完成）、自建中继（只做中继，不做 IPv6 直连和打洞）、独立常驻程序 host 支持 Antigravity 和 Claude Code。动手顺序见 `docs/status.md`。

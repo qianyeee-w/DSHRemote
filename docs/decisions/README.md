@@ -24,3 +24,4 @@
 | [0015](0015-rename-to-kite.md) | 项目改名为 Kite，仓库原地改名 | 已接受 |
 | [0016](0016-relay-transport.md) | 增加自建中继：只转发密文，证书固定不变 | 已接受 |
 | [0017](0017-standalone-host-multi-agent.md) | 独立常驻程序 host，通过适配器支持 Antigravity、Claude Code | 已接受 |
+| [0018](0018-selectable-palettes.md) | App 提供五套可选配色，深浅色跟随系统 | 已接受 |

@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.qianyeeew.kite.R
@@ -104,6 +106,55 @@ class ComputersSettingsUiTest {
         render(status = DeviceStatus(canNotify = true, ignoringBatteryOptimizations = true))
         compose.onNodeWithText(text(R.string.reminder_keep_alive_ok)).assertIsDisplayed()
         compose.onNodeWithTag("notification-permission").assertDoesNotExist()
+    }
+
+    /** 配色（ADR 0018）：点开在原地展开五套，点了立即换色并收起；每套各存一张截图供走查。 */
+    @Test
+    fun choosingAPaletteRecolorsTheScreen() {
+        var palette by mutableStateOf(Palette.WARM)
+        compose.setContent {
+            KiteTheme(palette, dark = false) {
+                ComputersSettingsContent(
+                    hosts = hosts,
+                    currentHostId = "first",
+                    notificationsEnabled = true,
+                    status = DeviceStatus(canNotify = true, ignoringBatteryOptimizations = true),
+                    versionName = "0.1.0",
+                    onBack = {},
+                    onOpenHost = {},
+                    onAddHost = {},
+                    onNotifications = {},
+                    onNotificationSettings = {},
+                    onRequestPermission = {},
+                    onBatterySettings = {},
+                    onAppSettings = {},
+                    palette = palette,
+                    onPalette = { palette = it },
+                )
+            }
+        }
+        compose.onNodeWithText(text(R.string.palette_warm), substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("palette:mist").assertDoesNotExist()
+        compose.onNodeWithTag("palette-setting").performClick()
+        compose.onNodeWithTag("palette:mist").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(Palette.MIST, palette) }
+        compose.waitForIdle()
+        // 页面底换成了雾蓝的颜色
+        val pixel =
+            compose
+                .onRoot()
+                .captureToImage()
+                .asAndroidBitmap()
+                .getPixel(2, 2)
+        assertEquals(MistLight.page.toArgb(), pixel)
+        compose.onNodeWithTag("palette:mist").assertDoesNotExist()
+        for (p in Palette.entries) {
+            compose.runOnIdle { palette = p }
+            compose.onNodeWithTag("palette-setting").performClick()
+            compose.onNodeWithTag("palette:${p.key}").performScrollTo()
+            save("palette-${p.key}")
+            compose.onNodeWithTag("palette:${p.key}").performClick()
+        }
     }
 
     @Test

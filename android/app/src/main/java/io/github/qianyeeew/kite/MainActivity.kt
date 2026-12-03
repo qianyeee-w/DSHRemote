@@ -9,16 +9,20 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.lifecycleScope
 import io.github.qianyeeew.kite.data.live.ConnectionManager
 import io.github.qianyeeew.kite.service.NotificationTargets
 import io.github.qianyeeew.kite.service.Notifier
 import io.github.qianyeeew.kite.ui.AppNavigation
 import io.github.qianyeeew.kite.ui.KiteTheme
+import io.github.qianyeeew.kite.ui.Palette
 import io.github.qianyeeew.kite.ui.chat.LocalImagePreparer
 import io.github.qianyeeew.kite.ui.chat.LocalImageStore
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** 单 Activity：所有页面都是 Compose。 */
@@ -38,11 +42,19 @@ class MainActivity : ComponentActivity() {
         // targetSdk 35 起系统强制全面屏，边距由 Scaffold 处理（ADR 0010、0011）
         enableEdgeToEdge()
         handleNotification(intent)
+        val palettes = container.settings.palette.map { Palette.fromKey(it) }
         setContent {
-            KiteTheme {
-                // 图片的缓存和压缩（落地方案 C2）：会话页和首页的输入框、气泡都要用
-                CompositionLocalProvider(LocalImageStore provides container.images, LocalImagePreparer provides container.imagePreparer) {
-                    AppNavigation(container, versionName = BuildConfig.VERSION_NAME)
+            // 配色（ADR 0018）读出来之后再画界面，否则启动时会先闪一下默认配色。读本机设置只要几毫秒
+            val palette by palettes.collectAsState(initial = null)
+            palette?.let {
+                KiteTheme(it) {
+                    // 图片的缓存和压缩（落地方案 C2）：会话页和首页的输入框、气泡都要用
+                    CompositionLocalProvider(
+                        LocalImageStore provides container.images,
+                        LocalImagePreparer provides container.imagePreparer,
+                    ) {
+                        AppNavigation(container, versionName = BuildConfig.VERSION_NAME)
+                    }
                 }
             }
         }

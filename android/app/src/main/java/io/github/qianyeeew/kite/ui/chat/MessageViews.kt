@@ -91,13 +91,13 @@ private fun BubbleText(
     Text(
         text,
         style = MaterialTheme.typography.bodyMedium,
-        color = colors.text,
+        color = colors.onUserBubble,
         modifier =
             Modifier
                 .widthIn(max = 280.dp)
                 .clip(shape)
-                .background(colors.fill)
-                .let { if (highlighted) it.border(1.5.dp, colors.text, shape) else it }
+                .background(colors.userBubble)
+                .let { if (highlighted) it.border(1.5.dp, colors.bubbleHighlight, shape) else it }
                 .let { m ->
                     if (onLongPress == null) {
                         m

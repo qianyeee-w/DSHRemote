@@ -113,7 +113,7 @@ private fun RunningSpinner(modifier: Modifier) {
         drawCircle(colors.spinnerTrack, radius = (size.minDimension - stroke) / 2, style = Stroke(stroke))
         rotate(rotation) {
             drawArc(
-                colors.text,
+                colors.accent,
                 startAngle = -135f,
                 sweepAngle = 90f,
                 useCenter = false,
@@ -152,7 +152,7 @@ fun PillButton(
         modifier
             .height(size.height)
             .clip(shape)
-            .background(if (primary) colors.text else colors.fill)
+            .background(if (primary) colors.accent else colors.fill)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .alpha(if (enabled) 1f else DISABLED_ALPHA)
             .padding(horizontal = 14.dp),
@@ -162,7 +162,7 @@ fun PillButton(
             text,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (primary) colors.panel else colors.text,
+            color = if (primary) colors.onAccent else colors.text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -205,7 +205,7 @@ fun BlockButton(
         modifier
             .height(if (tall) 48.dp else 44.dp)
             .clip(shape)
-            .background(if (primary) colors.text else colors.fill)
+            .background(if (primary) colors.accent else colors.fill)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .alpha(if (enabled) 1f else DISABLED_ALPHA)
             .padding(horizontal = 16.dp),
@@ -215,7 +215,7 @@ fun BlockButton(
             text,
             style = MaterialTheme.typography.titleSmall.copy(fontSize = if (tall) 15.sp else 14.sp),
             fontWeight = if (primary) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (primary) colors.panel else colors.text,
+            color = if (primary) colors.onAccent else colors.text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -337,7 +337,7 @@ fun DesignSwitch(
                 .size(width = 48.dp, height = 28.dp)
                 .alpha(if (enabled) 1f else DISABLED_ALPHA)
                 .clip(RoundedCornerShape(14.dp))
-                .background(if (checked) colors.text else colors.fill)
+                .background(if (checked) colors.accent else colors.fill)
                 .let { if (checked) it else it.border(1.5.dp, colors.textSecondary, RoundedCornerShape(14.dp)) },
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -345,7 +345,7 @@ fun DesignSwitch(
                 Modifier
                     .offset { IntOffset(offset.roundToPx(), 0) }
                     .size(thumb)
-                    .background(if (checked) colors.panel else colors.textSecondary, CircleShape),
+                    .background(if (checked) colors.onAccent else colors.textSecondary, CircleShape),
             )
         }
     }

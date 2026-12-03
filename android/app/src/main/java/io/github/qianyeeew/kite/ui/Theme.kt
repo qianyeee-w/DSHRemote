@@ -14,6 +14,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -26,7 +27,8 @@ import io.github.qianyeeew.kite.ui.common.RoundedPressIndication
 /**
  * 设计规格（docs/design/ui-redesign/README.md）第 3 节的颜色。
  *
- * 只有一种信号色：琥珀色只表示「等你处理」，危险色只用于失败、被拒绝的连接和删除，其余是黑、灰、白。
+ * 只有一种信号色：琥珀色只表示「等你处理」，危险色只用于失败、被拒绝的连接和删除，其余是黑、灰、白和一个主色。
+ * 五套可选配色（ADR 0018）只换这些槽位的值，信号色在每套里都一样，见 [Palette]。
  * Material 组件用的 [ColorScheme] 也从这里推出，见 [colorSchemeOf]。
  */
 @Immutable
@@ -49,6 +51,14 @@ data class DesignColors(
     val text: Color,
     /** 说明、时间、图标、未选中的切换。在页面底上对比度约 5.9:1，新加的灰色文字不要比它浅。 */
     val textSecondary: Color,
+    /** 主色：主按钮、发送键、运行中转圈的那一段、打开的开关和勾选框。是操作色，不是信号色。暖灰、墨白、石墨里等于主文字。 */
+    val accent: Color,
+    /** 主色上的文字和图标。 */
+    val onAccent: Color,
+    /** 用户气泡的底色。暖灰里等于浅填充。 */
+    val userBubble: Color,
+    /** 用户气泡里的字。 */
+    val onUserBubble: Color,
     /** 待处理的圆点、上下文快满时的外圈。 */
     val waitingDot: Color,
     /** 「想运行命令」「还剩 4:32」这类等你处理的提示文字。 */
@@ -75,8 +85,22 @@ data class DesignColors(
 
     /** 浮层的阴影颜色：主文字的 10%。 */
     val shadow: Color get() = text.copy(alpha = 0.1f)
+
+    /** 选中的用户气泡的描边：主文字色；气泡本身就接近主文字色时（墨白）换成次要文字色，否则描边看不见。 */
+    val bubbleHighlight: Color get() = if (contrast(text, userBubble) >= 3.0) text else textSecondary
 }
 
+/** WCAG 对比度。 */
+internal fun contrast(
+    a: Color,
+    b: Color,
+): Double {
+    val la = a.luminance().toDouble()
+    val lb = b.luminance().toDouble()
+    return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
+}
+
+/** 暖灰（默认配色）的浅色。其他配色见 Palettes.kt。 */
 internal val LightDesignColors =
     DesignColors(
         page = Color(0xFFFAFAF8),
@@ -88,6 +112,10 @@ internal val LightDesignColors =
         divider = Color(0xFFE9E8E3),
         text = Color(0xFF16181C),
         textSecondary = Color(0xFF5F646C),
+        accent = Color(0xFF16181C),
+        onAccent = Color(0xFFFFFFFF),
+        userBubble = Color(0xFFF1F0EC),
+        onUserBubble = Color(0xFF16181C),
         waitingDot = Color(0xFFC77700),
         waitingText = Color(0xFF8A5200),
         danger = Color(0xFFB3261E),
@@ -100,7 +128,7 @@ internal val LightDesignColors =
         imagePlaceholder = Color(0xFFECEBE6),
     )
 
-/** 深色没有出稿，是按浅色的关系推出来的起点（设计规格第 3 节），真机看过后再调。表里没有的几项按同样的关系补。 */
+/** 暖灰（默认配色）的深色。没有出稿，是按浅色的关系推出来的起点（设计规格第 3 节），真机看过后再调。表里没有的几项按同样的关系补。 */
 internal val DarkDesignColors =
     DesignColors(
         page = Color(0xFF131416),
@@ -112,6 +140,10 @@ internal val DarkDesignColors =
         divider = Color(0xFF2A2D31),
         text = Color(0xFFECEDEF),
         textSecondary = Color(0xFFA0A5AD),
+        accent = Color(0xFFECEDEF),
+        onAccent = Color(0xFF1B1D20),
+        userBubble = Color(0xFF24272B),
+        onUserBubble = Color(0xFFECEDEF),
         waitingDot = Color(0xFFE0A040),
         waitingText = Color(0xFFE9C58F),
         danger = Color(0xFFFFB4AB),
@@ -134,7 +166,7 @@ object DesignTheme {
 
 /**
  * Material 组件按设计颜色上色。没有对应设计色的槽位一律落在黑、灰、白上，不引入新的颜色。
- * 主按钮（primary）是主文字色，容器类是浅填充，面板类（surfaceContainerLowest）是白。
+ * 主按钮（primary）是主色，容器类是浅填充，面板类（surfaceContainerLowest）是面板色。
  */
 internal fun colorSchemeOf(
     c: DesignColors,
@@ -143,8 +175,8 @@ internal fun colorSchemeOf(
     val onDanger = if (dark) Color(0xFF690005) else Color.White
     val base = if (dark) darkColorScheme() else lightColorScheme()
     return base.copy(
-        primary = c.text,
-        onPrimary = c.panel,
+        primary = c.accent,
+        onPrimary = c.onAccent,
         primaryContainer = c.fill,
         onPrimaryContainer = c.text,
         inversePrimary = c.textSecondary,
@@ -182,13 +214,14 @@ internal fun colorSchemeOf(
     )
 }
 
-/** 跟随系统明暗；不增加可切换主题功能。 */
+/** [palette] 是用户在设置里选的配色（ADR 0018），明暗跟随系统，不提供手动切换。 */
 @Composable
 fun KiteTheme(
+    palette: Palette = Palette.DEFAULT,
     dark: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
-    val colors = if (dark) DarkDesignColors else LightDesignColors
+    val colors = palette.colors(dark)
     CompositionLocalProvider(LocalDesignColors provides colors) {
         MaterialTheme(
             colorScheme = colorSchemeOf(colors, dark),

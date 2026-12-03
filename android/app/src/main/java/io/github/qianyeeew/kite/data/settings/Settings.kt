@@ -36,6 +36,13 @@ class SettingsRepository internal constructor(
             )
         }
 
+    /** 配色（ADR 0018）：配色的 key，null 是还没选过（用默认配色）。不认识的值由界面层退回默认配色。 */
+    val palette: Flow<String?> = store.data.map { it[PALETTE] }
+
+    suspend fun setPalette(key: String) {
+        store.edit { it[PALETTE] = key }
+    }
+
     /** 首页最近列表的分组方式（所有电脑共用）：项目、日期或状态的名字，null 是还没选过（按项目分组）。 */
     val homeGrouping: Flow<String?> = store.data.map { it[GROUPING] }
 
@@ -86,6 +93,7 @@ class SettingsRepository internal constructor(
         private val HINT_DISMISSED = booleanPreferencesKey("background_hint_dismissed")
         private val LAST_HOST = stringPreferencesKey("last_host_id")
         private val GROUPING = stringPreferencesKey("home_grouping")
+        private val PALETTE = stringPreferencesKey("palette")
 
         private fun projectKey(hostId: String) = stringPreferencesKey("new_task_project:$hostId")
 

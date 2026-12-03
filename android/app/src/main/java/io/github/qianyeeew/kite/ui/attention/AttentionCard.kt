@@ -371,15 +371,15 @@ private fun CheckMark(
         Modifier
             .size(20.dp)
             .clip(shape)
-            .background(if (checked) colors.text else colors.panel)
-            .border(1.5.dp, if (checked) colors.text else colors.textSecondary, shape),
+            .background(if (checked) colors.accent else colors.panel)
+            .border(1.5.dp, if (checked) colors.accent else colors.textSecondary, shape),
         contentAlignment = Alignment.Center,
     ) {
         if (checked) {
             if (round) {
-                Box(Modifier.size(8.dp).background(colors.panel, CircleShape))
+                Box(Modifier.size(8.dp).background(colors.onAccent, CircleShape))
             } else {
-                Icon(painterResource(R.drawable.ic_dsh_check), null, Modifier.size(14.dp), tint = colors.panel)
+                Icon(painterResource(R.drawable.ic_dsh_check), null, Modifier.size(14.dp), tint = colors.onAccent)
             }
         }
     }

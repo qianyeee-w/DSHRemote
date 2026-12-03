@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.qianyeeew.kite.R
 import io.github.qianyeeew.kite.data.settings.SettingsRepository
 import io.github.qianyeeew.kite.ui.DesignTheme
+import io.github.qianyeeew.kite.ui.Palette
 import io.github.qianyeeew.kite.ui.common.DesignBackBar
 import io.github.qianyeeew.kite.ui.common.DesignDivider
 import io.github.qianyeeew.kite.ui.common.DesignSwitch
@@ -57,6 +58,7 @@ import io.github.qianyeeew.kite.ui.hosts.HostRow
 import io.github.qianyeeew.kite.ui.hosts.PairMethodDialog
 import io.github.qianyeeew.kite.ui.hosts.color
 import io.github.qianyeeew.kite.ui.hosts.lineStatus
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** 「电脑与设置」（设计规格 7.8）：电脑列表和提醒设置合成的一页。 */
@@ -74,6 +76,9 @@ fun ComputersSettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val current by settings.settings.collectAsStateWithLifecycle(initialValue = null)
+    // null 是还没读出来；读出来以后没选过或不认识的值都是默认配色
+    val palette: Palette? by remember(settings) { settings.palette.map { Palette.fromKey(it) } }
+        .collectAsStateWithLifecycle(initialValue = null)
     var status by remember { mutableStateOf(DeviceStatus.of(context)) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { status = DeviceStatus.of(context) }
     val requestPermission =
@@ -99,6 +104,8 @@ fun ComputersSettingsScreen(
         },
         onBatterySettings = { open(context, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) },
         onAppSettings = { open(context, appDetails(context)) },
+        palette = palette,
+        onPalette = { chosen -> scope.launch { settings.setPalette(chosen.key) } },
     )
 }
 
@@ -118,6 +125,8 @@ fun ComputersSettingsContent(
     onRequestPermission: () -> Unit,
     onBatterySettings: () -> Unit,
     onAppSettings: () -> Unit,
+    palette: Palette? = null,
+    onPalette: (Palette) -> Unit = {},
 ) {
     val colors = DesignTheme.colors
     var choosingAdd by remember { mutableStateOf(false) }
@@ -210,6 +219,10 @@ fun ComputersSettingsContent(
                 )
                 DesignDivider()
             }
+
+            Caption(stringResource(R.string.appearance_section), Modifier.padding(top = 36.dp))
+            PaletteSetting(palette, onPalette, Modifier.padding(top = 4.dp))
+            DesignDivider()
 
             Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
                 Text(

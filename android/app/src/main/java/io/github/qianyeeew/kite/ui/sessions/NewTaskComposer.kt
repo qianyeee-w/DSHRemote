@@ -150,8 +150,8 @@ internal fun NewTaskBar(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).testTag("home-new-session-text"),
         )
-        Box(Modifier.size(40.dp).background(colors.text, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_add), null, Modifier.size(20.dp), tint = colors.panel)
+        Box(Modifier.size(40.dp).background(colors.accent, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_add), null, Modifier.size(20.dp), tint = colors.onAccent)
         }
     }
 }
@@ -439,7 +439,7 @@ private fun StartKey(
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(30.dp).background(if (enabled || starting) colors.text else colors.fill, CircleShape),
+            Modifier.size(30.dp).background(if (enabled || starting) colors.accent else colors.fill, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             if (starting) {
@@ -449,7 +449,7 @@ private fun StartKey(
                     painterResource(R.drawable.ic_dsh_arrow_up),
                     null,
                     Modifier.size(18.dp),
-                    tint = if (enabled) colors.panel else colors.textSecondary,
+                    tint = if (enabled) colors.onAccent else colors.textSecondary,
                 )
             }
         }

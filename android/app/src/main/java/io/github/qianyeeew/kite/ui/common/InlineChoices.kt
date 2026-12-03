@@ -134,6 +134,7 @@ fun InlinePanel(
  * 当前选中的一项名字用字重 500，最右边一个勾，不用单选圆圈。名字放不下时折行，不截断。
  * [trailing] 是右边的灰色小字（状态、数量），颜色可以用 [trailingColor] 换掉。
  * [muted] 的名字用次要文字色（例如「不指定项目」）。
+ * [leading] 是名字左边的小图（例如配色的色样），有它时不画 [leadingIcon]。
  */
 @Composable
 fun ChoiceRow(
@@ -149,6 +150,7 @@ fun ChoiceRow(
     leadingTint: Color = Color.Unspecified,
     trailingIcon: Int? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val colors = DesignTheme.colors
     val hasSubtitle = !subtitle.isNullOrBlank()
@@ -164,9 +166,9 @@ fun ChoiceRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (leadingIcon !=
-            null
-        ) {
+        if (leading != null) {
+            leading()
+        } else if (leadingIcon != null) {
             Icon(painterResource(leadingIcon), null, Modifier.size(18.dp), tint = leadingTint.takeOrElse { colors.text })
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

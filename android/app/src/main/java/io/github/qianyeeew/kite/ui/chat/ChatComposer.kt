@@ -588,14 +588,14 @@ private fun SendKey(
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(30.dp).background(if (mode == SendKeyMode.IDLE) colors.fill else colors.text, CircleShape),
+            Modifier.size(30.dp).background(if (mode == SendKeyMode.IDLE) colors.fill else colors.accent, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painterResource(if (mode == SendKeyMode.STOP) R.drawable.ic_dsh_stop else R.drawable.ic_dsh_arrow_up),
                 contentDescription = null,
                 modifier = Modifier.size(if (mode == SendKeyMode.STOP) 24.dp else 18.dp),
-                tint = if (mode == SendKeyMode.IDLE) colors.textSecondary else colors.panel,
+                tint = if (mode == SendKeyMode.IDLE) colors.textSecondary else colors.onAccent,
             )
         }
         if (holding || announced) UsageBubble(usage)

@@ -9,7 +9,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** 首页要记的两项：上次用的电脑、最近列表的分组方式。 */
+/** 首页要记的两项：上次用的电脑、最近列表的分组方式；还有设置里选的配色。 */
 class SettingsRepositoryTest {
     @get:Rule val folder = TemporaryFolder()
 
@@ -29,5 +29,23 @@ class SettingsRepositoryTest {
             assertNull(settings.homeGrouping.first())
             settings.setHomeGrouping("DATE")
             assertEquals("DATE", settings.homeGrouping.first())
+        }
+
+    /** 配色（ADR 0018）：没选过是 null，选了以后读回同一个 key，再选会覆盖。 */
+    @Test
+    fun paletteIsRememberedAndReplaced() =
+        runTest {
+            val store =
+                PreferenceDataStoreFactory.create(
+                    scope = backgroundScope,
+                ) { folder.newFile("settings.preferences_pb").also { it.delete() } }
+            val settings = SettingsRepository(store)
+            assertNull(settings.palette.first())
+            settings.setPalette("mist")
+            assertEquals("mist", settings.palette.first())
+            settings.setPalette("ink")
+            assertEquals("ink", settings.palette.first())
+            // 配色和其他设置互不影响
+            assertEquals(true, settings.settings.first().notificationsEnabled)
         }
 }
